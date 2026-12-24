@@ -48,6 +48,29 @@ func pageHandler(host string, device *Device, link *Link, connect func(server st
 		}
 		writeJSON(w, map[string]string{"message": message})
 	})
+	// For a desktop on this computer: what the hub on the Umbrel knows, without any key.
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) {
+		readings, connected, problem := link.Readings(r.Context())
+		state := map[string]any{"connected": connected, "problem": problem}
+		for _, name := range []string{"home", "machine", "play"} {
+			if value, ok := readings[name]; ok {
+				state[name] = value
+			}
+		}
+		writeJSON(w, state)
+	})
+	mux.HandleFunc("POST /api/home", func(w http.ResponseWriter, r *http.Request) {
+		var pressed switchOn
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&pressed)
+		if err == nil {
+			err = link.Switch(pressed.ID, pressed.Action)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /api/{module}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		for _, module := range device.Modules {
 			for _, action := range module.Actions {

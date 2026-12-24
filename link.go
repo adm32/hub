@@ -35,6 +35,15 @@ type Link struct {
 	key    []byte
 	status string
 	change chan struct{}
+
+	// What the desktop of this PC shows from the hub. It is only asked for while the desktop asks.
+	wantedAt   time.Time
+	readings   map[string]json.RawMessage
+	readingsAt time.Time
+	outdated   bool // The hub answers, but doesn't know readings
+	switches   []switchOn
+	nudge      chan struct{} // Report now
+	heard      chan struct{} // Closed at the next answer or failure
 }
 
 // PC is what the link needs from the computer.
@@ -105,6 +114,14 @@ type report struct {
 	Apps      []App    `json:"apps,omitempty"`
 	PaperHash string   `json:"paperHash"`
 	Paper     []byte   `json:"paper,omitempty"`
+
+	Desktop bool       `json:"desktop,omitempty"` // The desktop is showing the hub's readings
+	Switch  []switchOn `json:"switch,omitempty"`  // Lights and plugs that were pressed on it
+}
+
+type switchOn struct {
+	ID     string `json:"id"`
+	Action string `json:"action"` // turn_on or turn_off
 }
 
 type answer struct {
@@ -112,6 +129,8 @@ type answer struct {
 	Watching  bool     `json:"watching"` // Someone is looking at the hub
 	AppsHash  string   `json:"appsHash"` // What the hub has already
 	PaperHash string   `json:"paperHash"`
+
+	Readings map[string]json.RawMessage `json:"readings"` // home, machine and play, if Desktop
 }
 
 const (
@@ -119,11 +138,71 @@ const (
 	appsEvery   = 5 * time.Minute
 	quietEvery  = time.Minute // How often to ask the graphics card while nobody is looking
 	requestInfo = "hub request 1"
+
+	desktopGone  = 15 * time.Second // After its last request
+	readingsKeep = 30 * time.Second // One missed answer isn't worth a message
+	mostSwitches = 10
 )
 
 func newLink(settings Settings, name, version string, modules []Module, pc PC) *Link {
 	return &Link{Name: name, MAC: settings.MAC, Version: version, Modules: modules, PC: pc,
-		server: settings.Server, key: settings.ServerKey, change: make(chan struct{}, 1)}
+		server: settings.Server, key: settings.ServerKey, change: make(chan struct{}, 1), nudge: make(chan struct{}, 1), heard: make(chan struct{})}
+}
+
+// Readings is what the hub last said about batteries, lights, plugs, playing and itself, with a
+// sentence if there is a problem. After a pause it waits a moment for new ones.
+func (l *Link) Readings(ctx context.Context) (readings map[string]json.RawMessage, connected bool, problem string) {
+	l.mutex.Lock()
+	l.wantedAt = time.Now()
+	wait := l.server != "" && l.status == "" && time.Since(l.readingsAt) > 2*reportEvery
+	heard := l.heard
+	l.mutex.Unlock()
+	if wait {
+		l.reportNow()
+		select {
+		case <-heard:
+		case <-ctx.Done():
+		case <-time.After(3 * time.Second):
+		}
+	}
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	switch {
+	case l.server == "":
+		return nil, false, ""
+	case l.outdated:
+		return nil, true, "Update Hub on the Umbrel to show this here."
+	case time.Since(l.readingsAt) < readingsKeep:
+		return l.readings, true, ""
+	case l.status != "":
+		return nil, true, strings.ToUpper(l.status[:1]) + l.status[1:] + "."
+	}
+	return nil, true, "Waiting for Hub on the Umbrel."
+}
+
+// Switch turns a light or plug on or off. The hub only does it if it listed that one.
+func (l *Link) Switch(id, action string) error {
+	if id == "" || len(id) > 255 || action != "turn_on" && action != "turn_off" {
+		return errors.New("that can't be switched")
+	}
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if l.server == "" || l.status != "" {
+		return errors.New("the hub can't be reached")
+	}
+	if len(l.switches) == mostSwitches {
+		return errors.New("too much at once")
+	}
+	l.switches = append(l.switches, switchOn{id, action})
+	l.reportNow()
+	return nil
+}
+
+func (l *Link) reportNow() {
+	select {
+	case l.nudge <- struct{}{}:
+	default:
+	}
 }
 
 // Connect changes the server. It only keeps it if the server answers.
@@ -190,6 +269,10 @@ func (l *Link) Run(ctx context.Context) {
 			stats = fresh
 			r := report{Time: time.Now().Unix(), Name: l.Name, MAC: l.MAC, Version: l.Version, Stats: stats,
 				Message: message, AppsHash: appsHash, PaperHash: paperHash}
+			l.mutex.Lock()
+			r.Desktop = time.Since(l.wantedAt) < desktopGone
+			r.Switch, l.switches = l.switches, nil // Only sent once: a lamp that turns on minutes later is worse
+			l.mutex.Unlock()
 			r.Running, r.Playing = l.PC.Running(apps)
 			if failures == 0 && answered && last.AppsHash != appsHash {
 				r.Apps = apps
@@ -204,10 +287,10 @@ func (l *Link) Run(ctx context.Context) {
 				}
 				failures++
 				wait = min(reportEvery*time.Duration(1+failures), 30*time.Second)
-				l.setStatus(err.Error())
+				l.hear(err.Error(), r.Desktop, nil)
 			} else {
 				failures, message = 0, ""
-				l.setStatus("")
+				l.hear("", r.Desktop, got.Readings)
 				last, answered = got, true
 				for _, command := range got.Commands {
 					message = l.do(command, apps)
@@ -220,15 +303,24 @@ func (l *Link) Run(ctx context.Context) {
 			return
 		case <-l.change:
 			failures, answered = 0, false
+		case <-l.nudge:
 		case <-time.After(wait):
 		}
 	}
 }
 
-func (l *Link) setStatus(status string) {
+func (l *Link) hear(status string, asked bool, readings map[string]json.RawMessage) {
 	l.mutex.Lock()
+	defer l.mutex.Unlock()
 	l.status = status
-	l.mutex.Unlock()
+	if status == "" && asked {
+		l.outdated = readings == nil
+		l.readings, l.readingsAt = readings, time.Now()
+	} else if status == "" {
+		return // Not what Readings waits for
+	}
+	close(l.heard)
+	l.heard = make(chan struct{})
 }
 
 // do only knows the actions of the modules and the apps this PC listed itself.

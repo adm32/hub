@@ -24,6 +24,9 @@ func TestPageIsOnlyForThisComputer(t *testing.T) {
 		{"button by a link", "GET", "/api/pc/shut_down", "127.0.0.1:47600", "", 405, 0},
 		{"unknown button", "POST", "/api/pc/explode", "127.0.0.1:47600", "http://127.0.0.1:47600", 404, 0},
 		{"button", "POST", "/api/pc/shut_down", "127.0.0.1:47600", "http://127.0.0.1:47600", 200, 1},
+		{"readings", "GET", "/api/home", "127.0.0.1:47600", "", 200, 0},
+		{"readings under another name", "GET", "/api/home", "example.com:47600", "", 403, 0},
+		{"lamp on another website", "POST", "/api/home", "127.0.0.1:47600", "https://example.com", 403, 0},
 	} {
 		shutDowns = 0
 		request := httptest.NewRequest(test.method, test.path, nil)
