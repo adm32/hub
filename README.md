@@ -30,7 +30,7 @@ has unsaved work, Windows asks you first and the PC stays on.
 - The connection to the Umbrel is encrypted with its own key, always starts from the PC, and can only
   open what is in the PC's own list, turn it off, or cancel that.
 - Programs on the PC, like its desktop, can read the batteries, lights, plugs and the Umbrel's numbers
-  at `http://127.0.0.1:47600/api/home`, and switch the lights and plugs that Hub shows. Websites can't,
+  at `http://127.0.0.1:47600/api/home`, and switch the lights and plugs that Hub shows, also with a colour and brightness. Websites can't,
   and there is no key in it. The hub only sends these while something asks.
 - The keys stay in `%APPDATA%\Hub\settings.json`.
 

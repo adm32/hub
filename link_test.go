@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -141,11 +142,28 @@ func TestDesktop(t *testing.T) {
 	for len(got.Switch) == 0 && time.Since(started) < 2*time.Second { // Earlier ones may be on their way
 		got = <-reports
 	}
-	if len(got.Switch) != 1 || got.Switch[0] != (switchOn{"light.a", "turn_on"}) || time.Since(started) > 2*time.Second {
+	if len(got.Switch) != 1 || got.Switch[0].ID != "light.a" || got.Switch[0].Action != "turn_on" || time.Since(started) > 2*time.Second {
 		t.Error(got.Switch, time.Since(started))
 	}
 	if got := <-reports; len(got.Switch) != 0 {
 		t.Error("sent twice")
+	}
+	// Colours that come faster than the reports are not saved up
+	link.mutex.Lock()
+	link.switches = nil
+	link.mutex.Unlock()
+	for i := 1; i <= 30; i++ {
+		if status, text := ask("POST", fmt.Sprintf(`{"id":"light.a","action":"turn_on","rgb":[%d,0,9],"brightness":40}`, i)); status != 200 {
+			t.Error(text)
+		}
+	}
+	for got = <-reports; len(got.Switch) == 0 || got.Switch[len(got.Switch)-1].RGB[0] != 30; got = <-reports {
+		if len(got.Switch) > 1 {
+			t.Error("saved up", got.Switch)
+		}
+	}
+	if got.Switch[0].Brightness != 40 || len(got.Switch[0].RGB) != 3 {
+		t.Error(got.Switch)
 	}
 	old.Store(true)
 	for len(reports) > 0 {

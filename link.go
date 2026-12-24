@@ -120,8 +120,10 @@ type report struct {
 }
 
 type switchOn struct {
-	ID     string `json:"id"`
-	Action string `json:"action"` // turn_on or turn_off
+	ID         string `json:"id"`
+	Action     string `json:"action"`               // turn_on or turn_off
+	RGB        []int  `json:"rgb,omitempty"`        // Only to turn on, for lights with colours
+	Brightness int    `json:"brightness,omitempty"` // 1 to 100
 }
 
 type answer struct {
@@ -181,8 +183,8 @@ func (l *Link) Readings(ctx context.Context) (readings map[string]json.RawMessag
 }
 
 // Switch turns a light or plug on or off. The hub only does it if it listed that one.
-func (l *Link) Switch(id, action string) error {
-	if id == "" || len(id) > 255 || action != "turn_on" && action != "turn_off" {
+func (l *Link) Switch(s switchOn) error {
+	if s.ID == "" || len(s.ID) > 255 || s.Action != "turn_on" && s.Action != "turn_off" || len(s.RGB) > 3 {
 		return errors.New("that can't be switched")
 	}
 	l.mutex.Lock()
@@ -190,10 +192,16 @@ func (l *Link) Switch(id, action string) error {
 	if l.server == "" || l.status != "" {
 		return errors.New("the hub can't be reached")
 	}
+	// While a colour is being chosen, only the latest one matters
+	if last := len(l.switches) - 1; last >= 0 && s.Action == "turn_on" && l.switches[last].ID == s.ID && l.switches[last].Action == s.Action && s.RGB != nil && s.Brightness != 0 {
+		l.switches[last] = s
+		l.reportNow()
+		return nil
+	}
 	if len(l.switches) == mostSwitches {
 		return errors.New("too much at once")
 	}
-	l.switches = append(l.switches, switchOn{id, action})
+	l.switches = append(l.switches, s)
 	l.reportNow()
 	return nil
 }

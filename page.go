@@ -63,7 +63,7 @@ func pageHandler(host string, device *Device, link *Link, connect func(server st
 		var pressed switchOn
 		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&pressed)
 		if err == nil {
-			err = link.Switch(pressed.ID, pressed.Action)
+			err = link.Switch(pressed)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
