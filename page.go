@@ -13,7 +13,7 @@ var indexPage []byte
 
 // pageHandler serves the hub's page. It is only for this computer: other websites open in the
 // browser can neither read it nor press its buttons.
-func pageHandler(host string, device *Device) http.Handler {
+func pageHandler(host string, device *Device, link *Link, connect func(server string, key []byte) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -24,13 +24,29 @@ func pageHandler(host string, device *Device) http.Handler {
 		if ip, err := localAddress(); err == nil {
 			address = ip.String()
 		}
+		server, problem := link.Status()
 		writeJSON(w, map[string]any{
+			"server":  server,
+			"problem": problem,
 			"version": device.Version,
 			"address": address,
 			"port":    devicePort,
 			"key":     base64.StdEncoding.EncodeToString(device.Key),
 			"modules": device.Modules,
 		})
+	})
+	mux.HandleFunc("POST /api/connect", func(w http.ResponseWriter, r *http.Request) {
+		var link struct {
+			Server string `json:"server"`
+			Key    []byte `json:"key"`
+		}
+		message := "Connected"
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&link); err != nil {
+			message = "This isn't a valid link from the hub"
+		} else if err = connect(link.Server, link.Key); err != nil {
+			message = "Not connected: " + err.Error()
+		}
+		writeJSON(w, map[string]string{"message": message})
 	})
 	mux.HandleFunc("POST /api/{module}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		for _, module := range device.Modules {

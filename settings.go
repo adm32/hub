@@ -14,6 +14,10 @@ import (
 type Settings struct {
 	Key []byte `json:"key"` // Encrypts the connection to Home Assistant, which has to know it
 	MAC string `json:"mac"` // How Home Assistant recognizes this computer
+
+	// The hub on the home server, once connected
+	Server    string `json:"server,omitempty"`
+	ServerKey []byte `json:"serverKey,omitempty"`
 }
 
 func loadSettings(folder string) (Settings, error) {
@@ -34,10 +38,19 @@ func loadSettings(folder string) (Settings, error) {
 	if settings.MAC, err = macAddress(); err != nil {
 		return settings, err
 	}
-	if content, err = json.MarshalIndent(settings, "", "  "); err != nil {
-		return settings, err
+	return settings, settings.save(folder)
+}
+
+func (s Settings) save(folder string) error {
+	content, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
 	}
-	return settings, os.WriteFile(file, content, 0o600)
+	file := filepath.Join(folder, "settings.json")
+	if err = os.WriteFile(file+".new", content, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(file+".new", file)
 }
 
 // localAddress returns the address other devices at home reach this computer at.

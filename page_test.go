@@ -11,7 +11,7 @@ func TestPageIsOnlyForThisComputer(t *testing.T) {
 	shutDowns := 0
 	pc := pcModule(time.Hour, func() error { return nil })
 	pc.Actions[0].Run = func() string { shutDowns++; return "ok" }
-	page := pageHandler("127.0.0.1:47600", &Device{Key: make([]byte, 32), Modules: []Module{pc}})
+	page := pageHandler("127.0.0.1:47600", &Device{Key: make([]byte, 32), Modules: []Module{pc}}, &Link{}, nil)
 
 	for _, test := range []struct {
 		name, method, path, host, origin string

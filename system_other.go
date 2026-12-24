@@ -15,3 +15,6 @@ func openPage(url string) error {
 	log.Printf("Open %s", url)
 	return nil
 }
+
+// newComputer is a pretend PC, to try the hub without Windows.
+func newComputer() PC { return pretend{} }

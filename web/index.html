@@ -19,6 +19,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: none;
     color: var(--main); font: inherit; font-weight: 600; cursor: pointer; transition: transform .12s ease-out; }
+  [hidden] { display: none; }
   button:active { transform: scale(.97); }
   button:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
   dl { display: grid; gap: 8px; margin: 0; }
@@ -32,6 +33,11 @@
 </style>
 <h1>Hub</h1>
 <main id="modules">
+  <section id="server">
+    <h2>Home server</h2>
+    <p id="serverText"></p>
+    <div class="actions"><button id="connect" hidden>Connect</button><button id="openServer" hidden>Open Hub</button></div>
+  </section>
   <section id="connection">
     <h2>Home Assistant</h2>
     <p>Add this computer with the ESPHome integration.</p>
@@ -67,6 +73,7 @@
   }
   async function start() {
     const state = await (await fetch('/api/state')).json()
+    showServer(state)
     $('address').textContent = state.address || 'No network'
     $('port').textContent = state.port
     $('copy').onclick = async () => {
@@ -82,6 +89,29 @@
       for (const action of module.actions) element('button', action.name, actions).onclick = () => press(module, action)
       $('connection').before(card)
     }
+  }
+  // The hub on the home server opens this page with its address and key after the #
+  let offer
+  try { offer = JSON.parse(atob(location.hash.replace('#connect=', '').replaceAll('-', '+').replaceAll('_', '/'))) } catch {}
+  history.replaceState(null, '', '/')
+  function showServer(state) {
+    $('serverText').textContent = offer ? `Let ${offer.server} show this PC, open its games and turn it off?`
+      : !state.server ? 'Not connected. Open Hub on your Umbrel from this PC, then choose Settings > Connect this PC.'
+      : state.problem ? `${state.server}: ${state.problem}` : `Connected to ${state.server}`
+    $('connect').hidden = !offer
+    $('openServer').hidden = !!offer || !state.server
+    $('openServer').onclick = () => open(state.server.replace(/:\d+$/, ':4840'))
+  }
+  $('connect').onclick = async () => {
+    $('connect').disabled = true
+    try {
+      const response = await fetch('/api/connect', { method: 'POST', body: JSON.stringify(offer) })
+      const { message } = await response.json()
+      if (message === 'Connected') offer = null
+      say(message)
+      showServer(await (await fetch('/api/state')).json())
+    } catch { say("That didn't work. Is the hub running?") }
+    $('connect').disabled = false
   }
   start().catch(() => say("The hub isn't running"))
 </script>

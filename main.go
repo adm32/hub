@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -65,10 +66,20 @@ func serve(page net.Listener, background bool) error {
 	}
 	log.Printf("Hub %s started as %s", version, name)
 
+	link := newLink(settings, name, version, device.Modules, newComputer())
+	go link.Run(context.Background())
+	connect := func(server string, key []byte) error {
+		if err := link.Connect(server, key); err != nil {
+			return err
+		}
+		settings.Server, settings.ServerKey = link.server, key
+		return settings.save(folder)
+	}
+
 	failed := make(chan error, 2)
 	go func() { failed <- device.Serve(listener) }()
 	go func() {
-		server := &http.Server{Handler: pageHandler(pageHost, device), ReadHeaderTimeout: 5 * time.Second}
+		server := &http.Server{Handler: pageHandler(pageHost, device, link, connect), ReadHeaderTimeout: 5 * time.Second}
 		failed <- server.Serve(page)
 	}()
 	if !background {

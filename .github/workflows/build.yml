@@ -20,8 +20,8 @@ jobs:
       - run: |
           go mod tidy -diff
           test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
-          go vet ./...
-          go test ./...
+          set -o pipefail; go vet ./...
+          go test -v ./... | tail -60
       - name: Build
         run: |
           VERSION=0.0.0
