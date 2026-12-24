@@ -18,6 +18,9 @@ type Settings struct {
 	// The hub on the home server, once connected
 	Server    string `json:"server,omitempty"`
 	ServerKey []byte `json:"serverKey,omitempty"`
+
+	// Phones may use the mouse and keyboard, through the hub on the home server
+	Remote bool `json:"remote,omitempty"`
 }
 
 func loadSettings(folder string) (Settings, error) {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -68,18 +69,31 @@ func serve(page net.Listener, background bool) error {
 
 	link := newLink(settings, name, version, device.Modules, newComputer())
 	go link.Run(context.Background())
+	remote := newRemote(link, newHands(), settings.Remote)
+	go remote.Run(context.Background())
+	var saving sync.Mutex
 	connect := func(server string, key []byte) error {
 		if err := link.Connect(server, key); err != nil {
 			return err
 		}
+		defer remote.Reconnect()
+		saving.Lock()
+		defer saving.Unlock()
 		settings.Server, settings.ServerKey = link.server, key
+		return settings.save(folder)
+	}
+	allow := func(allowed bool) error {
+		saving.Lock()
+		defer saving.Unlock()
+		settings.Remote = allowed
+		remote.Allow(allowed)
 		return settings.save(folder)
 	}
 
 	failed := make(chan error, 2)
 	go func() { failed <- device.Serve(listener) }()
 	go func() {
-		server := &http.Server{Handler: pageHandler(pageHost, device, link, connect), ReadHeaderTimeout: 5 * time.Second}
+		server := &http.Server{Handler: pageHandler(pageHost, device, link, connect, remote, allow), ReadHeaderTimeout: 5 * time.Second}
 		failed <- server.Serve(page)
 	}()
 	if !background {

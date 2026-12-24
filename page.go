@@ -13,7 +13,7 @@ var indexPage []byte
 
 // pageHandler serves the hub's page. It is only for this computer: other websites open in the
 // browser can neither read it nor press its buttons.
-func pageHandler(host string, device *Device, link *Link, connect func(server string, key []byte) error) http.Handler {
+func pageHandler(host string, device *Device, link *Link, connect func(server string, key []byte) error, remote *Remote, allow func(bool) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -25,6 +25,7 @@ func pageHandler(host string, device *Device, link *Link, connect func(server st
 			address = ip.String()
 		}
 		server, problem := link.Status()
+		allowed, connected := remote.Status()
 		writeJSON(w, map[string]any{
 			"server":  server,
 			"problem": problem,
@@ -33,6 +34,7 @@ func pageHandler(host string, device *Device, link *Link, connect func(server st
 			"port":    devicePort,
 			"key":     base64.StdEncoding.EncodeToString(device.Key),
 			"modules": device.Modules,
+			"remote":  map[string]bool{"on": allowed, "connected": connected},
 		})
 	})
 	mux.HandleFunc("POST /api/connect", func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +49,18 @@ func pageHandler(host string, device *Device, link *Link, connect func(server st
 			message = "Not connected: " + err.Error()
 		}
 		writeJSON(w, map[string]string{"message": message})
+	})
+	mux.HandleFunc("POST /api/remote", func(w http.ResponseWriter, r *http.Request) {
+		var wanted struct{ On bool }
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&wanted)
+		if err == nil {
+			err = allow(wanted.On)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 	// For a desktop on this computer: what the hub on the Umbrel knows, without any key.
 	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) {

@@ -18,3 +18,5 @@ func openPage(url string) error {
 
 // newComputer is a pretend PC, to try the hub without Windows.
 func newComputer() PC { return pretend{} }
+
+func newHands() Hands { return pretendHands{} }

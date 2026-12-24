@@ -4,7 +4,8 @@ The PC's part of Hub, one place to see and control everything. The home screen i
 Umbrel, as the app **Hub** from [Adam's Apps](https://github.com/adm32/umbrel-app-store). This program
 shows it how the PC is doing, the games and apps on its desktop, and its wallpaper, and opens games
 or turns off the PC when asked. It also lets [Home Assistant](https://www.home-assistant.io) turn the
-PC off, for example with a voice command.
+PC off, for example with a voice command. If you allow it, a phone or tablet can also be the PC's
+trackpad and keyboard, on the Umbrel's page `remote.html`.
 
 ## Install
 
@@ -29,6 +30,10 @@ has unsaved work, Windows asks you first and the PC stays on.
 - The page only works on the PC itself, and other websites can't press its buttons.
 - The connection to the Umbrel is encrypted with its own key, always starts from the PC, and can only
   open what is in the PC's own list, turn it off, or cancel that.
+- **Remote** is off until you turn it on, on the hub's page on the PC. While it is on, everyone who can
+  log in to the Umbrel can move the mouse, type, and close windows on the PC. It has its own encrypted
+  connection, with new keys every time. It can't touch programs that run as administrator, Windows'
+  permission prompts, or a locked PC, and what is typed is never written down.
 - Programs on the PC, like its desktop, can read the batteries, lights, plugs and the Umbrel's numbers
   at `http://127.0.0.1:47600/api/home`, and switch the lights and plugs that Hub shows, also with a colour and brightness. Websites can't,
   and there is no key in it. The hub only sends these while something asks.
@@ -54,6 +59,8 @@ It is written in Go. GitHub tests every push on Windows, including the installer
 | `pc.go`, `system_windows.go` | The PC module |
 | `device.go` | The connection to Home Assistant, using the protocol of ESPHome devices |
 | `link.go` | The connection to the Umbrel. Its `report` and `answer` match `src/hub/pc.go` there |
+| `remote.go`, `stream.go` | The remote and its connection. `stream.go` is the same file in `src/hub` there |
+| `input_windows.go` | Moves the mouse, types, and closes windows |
 | `apps.go` | Finds games and apps: desktop shortcuts, Steam, Epic |
 | `computer.go`, `computer_windows.go` | Processor, graphics card, drives, icons, wallpaper, Tailscale |
 | `pretend.go` | A pretend PC for tests |

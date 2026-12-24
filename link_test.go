@@ -106,7 +106,7 @@ func TestDesktop(t *testing.T) {
 	}))
 	defer server.Close()
 	link := newLink(Settings{}, "PC", "1", nil, pretend{})
-	page := pageHandler("127.0.0.1:47600", &Device{Key: key}, link, nil)
+	page := pageHandler("127.0.0.1:47600", &Device{Key: key}, link, nil, newRemote(link, pretendHands{}, false), nil)
 	ask := func(method, body string) (int, string) {
 		request := httptest.NewRequest(method, "/api/home", strings.NewReader(body))
 		request.Host = "127.0.0.1:47600"
