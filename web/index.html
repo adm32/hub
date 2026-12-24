@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hub</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --back: light-dark(#f4f5f7, #111315); --card: light-dark(#fff, #1c1f22); --text: light-dark(#1b1e21, #eceef0);
+    --soft: light-dark(#5c6670, #9aa4ae); --line: light-dark(#dfe3e7, #30353a); --main: light-dark(#0b63ce, #78b0ff); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 32px 16px 96px; max-width: 880px; background: var(--back); color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0 0 24px; font-size: 28px; }
+  h2 { margin: 0; font-size: 18px; }
+  p { margin: 4px 0 16px; color: var(--soft); }
+  main { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  section { padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: none;
+    color: var(--main); font: inherit; font-weight: 600; cursor: pointer; transition: transform .12s ease-out; }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+  dl { display: grid; gap: 8px; margin: 0; }
+  dl div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  dt { color: var(--soft); }
+  dd { margin: 0; }
+  #message { position: fixed; inset: auto 16px 24px; margin: auto; width: fit-content; padding: 12px 18px; border-radius: 10px;
+    background: var(--text); color: var(--back); opacity: 0; transform: translateY(8px); transition: .2s ease-out; pointer-events: none; }
+  #message.shown { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<h1>Hub</h1>
+<main id="modules">
+  <section id="connection">
+    <h2>Home Assistant</h2>
+    <p>Add this computer with the ESPHome integration.</p>
+    <dl>
+      <div><dt>Host</dt><dd id="address"></dd></div>
+      <div><dt>Port</dt><dd id="port"></dd></div>
+      <div><dt>Encryption key</dt><dd><button id="copy">Copy</button></dd></div>
+    </dl>
+  </section>
+</main>
+<div id="message" role="status"></div>
+<script>
+  const $ = id => document.getElementById(id)
+  let hide
+  function say(text) {
+    $('message').textContent = text
+    $('message').classList.add('shown')
+    clearTimeout(hide)
+    hide = setTimeout(() => $('message').classList.remove('shown'), 4000)
+  }
+  function element(name, text, parent) {
+    const e = document.createElement(name)
+    e.textContent = text
+    parent.append(e)
+    return e
+  }
+  async function press(module, action) {
+    try {
+      const response = await fetch(`/api/${module.id}/${action.id}`, { method: 'POST' })
+      if (!response.ok) throw response.status
+      say((await response.json()).message)
+    } catch { say("That didn't work. Is the hub running?") }
+  }
+  async function start() {
+    const state = await (await fetch('/api/state')).json()
+    $('address').textContent = state.address || 'No network'
+    $('port').textContent = state.port
+    $('copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(state.key); say('Key copied') }
+      catch { say("The key couldn't be copied") }
+    }
+    for (const module of state.modules) {
+      const card = document.createElement('section')
+      element('h2', module.name, card)
+      element('p', module.description, card)
+      const actions = element('div', '', card)
+      actions.className = 'actions'
+      for (const action of module.actions) element('button', action.name, actions).onclick = () => press(module, action)
+      $('connection').before(card)
+    }
+  }
+  start().catch(() => say("The hub isn't running"))
+</script>
+</html>

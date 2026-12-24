@@ -1,0 +1,63 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"log"
+	"net/http"
+)
+
+//go:embed web/index.html
+var indexPage []byte
+
+// pageHandler serves the hub's page. It is only for this computer: other websites open in the
+// browser can neither read it nor press its buttons.
+func pageHandler(host string, device *Device) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(indexPage)
+	})
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		address := ""
+		if ip, err := localAddress(); err == nil {
+			address = ip.String()
+		}
+		writeJSON(w, map[string]any{
+			"version": device.Version,
+			"address": address,
+			"port":    devicePort,
+			"key":     base64.StdEncoding.EncodeToString(device.Key),
+			"modules": device.Modules,
+		})
+	})
+	mux.HandleFunc("POST /api/{module}/{action}", func(w http.ResponseWriter, r *http.Request) {
+		for _, module := range device.Modules {
+			for _, action := range module.Actions {
+				if module.ID == r.PathValue("module") && action.ID == r.PathValue("action") {
+					writeJSON(w, map[string]string{"message": action.Run()})
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
+	})
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host { // Another website's name that points to this computer
+			http.Error(w, "Open http://"+host, http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		w.Header().Set("Cache-Control", "no-store")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Print(err)
+	}
+}

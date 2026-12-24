@@ -1,0 +1,77 @@
+name: Build
+# Tests every push on Windows, including the installer. A tag like v1.2.3 also publishes a release.
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: |
+          go mod tidy -diff
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Build
+        run: |
+          VERSION=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; fi
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$VERSION" -o dist/hub.exe .
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || choco install innosetup -y --no-progress
+          MSYS_NO_PATHCONV=1 "$ISCC" /Qp "/DVersion=$VERSION" hub.iss
+          ls -la dist
+      - name: Install and try it
+        env:
+          HUB_DRY_RUN: 1
+        run: |
+          pip install -q aioesphomeapi
+          MSYS_NO_PATHCONV=1 dist/hub-setup.exe /VERYSILENT /SUPPRESSMSGBOXES
+          python test/installed.py
+          curl -sf http://127.0.0.1:47600/ | grep -q '<title>Hub</title>'
+          netsh advfirewall firewall show rule name=Hub
+          reg query 'HKLM\Software\Microsoft\Windows\CurrentVersion\Run' -v Hub
+      - name: Update and uninstall it
+        env:
+          HUB_DRY_RUN: 1
+        run: |
+          cp "$APPDATA/Hub/settings.json" before.json
+          MSYS_NO_PATHCONV=1 dist/hub-setup.exe /VERYSILENT /SUPPRESSMSGBOXES
+          sleep 3
+          curl -sf http://127.0.0.1:47600/ > /dev/null
+          cmp before.json "$APPDATA/Hub/settings.json"
+          MSYS_NO_PATHCONV=1 "/c/Program Files/Hub/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
+          sleep 5
+          ! curl -s http://127.0.0.1:47600/
+          ! netsh advfirewall firewall show rule name=Hub
+          ! ls "/c/Program Files/Hub/hub.exe"
+      - if: always()
+        run: cat "$APPDATA/Hub/hub.log" || true
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hub
+          path: dist/hub-setup.exe
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: hub
+      - run: gh release create "$GITHUB_REF_NAME" hub-setup.exe -R "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
