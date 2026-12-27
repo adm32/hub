@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -17,6 +18,11 @@ type Service struct {
 	Args []string // Their names. All of them are texts.
 	Run  func(args []string) (done string, err error)
 }
+
+// A player that was just opened gets this many tries, this far apart, until it has something to play.
+const playerOpens = 20
+
+var playerLooks = time.Second
 
 // voiceServices are for voice commands. They only open what the PC lists itself and the websites below.
 func voiceServices(pc PC, player Player, openAddress func(string) error, comeForward func()) []Service {
@@ -50,7 +56,26 @@ func voiceServices(pc PC, player Player, openAddress func(string) error, comeFor
 			return "Opening " + name, nil
 		}},
 		{"media", []string{"command", "app"}, func(args []string) (string, error) {
-			return control(player, args[0], args[1])
+			done, err := control(player, args[0], args[1])
+			if !errors.Is(err, errNothingPlays) || done != "play" || args[1] == "" {
+				return done, err
+			}
+			app, problem := findApp(pc.Programs(), args[1])
+			if problem != nil {
+				return "", problem
+			}
+			comeForward()
+			if problem = pc.Open(app); problem != nil {
+				log.Print(problem)
+				return "", errors.New(app.Name + " couldn't be opened")
+			}
+			for range playerOpens {
+				time.Sleep(playerLooks)
+				if done, err = control(player, args[0], args[1]); !errors.Is(err, errNothingPlays) {
+					return done, err
+				}
+			}
+			return "", errors.New(app.Name + " is open, but nothing is ready to play in it")
 		}},
 	}
 }

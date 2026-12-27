@@ -34,6 +34,7 @@ has unsaved work, Windows asks you first and the PC stays on.
   HBO Max and Disney+. With `search`, it searches there. A part of the name is enough if only one has it.
 - The action `esphome.<name>_media` takes a `command` (play, pause, toggle, stop, next, previous, mute,
   unmute, volume_up, volume_down, or seconds to skip like +30 or -10) and an `app`, which can be empty.
+  To play in a program that isn't open, it opens it first.
 
 If something isn't possible, the action fails with a sentence that says why.
 

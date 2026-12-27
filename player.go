@@ -37,6 +37,8 @@ var playerCommands = []string{"play", "pause", "stop", "mute", "unmute", "toggle
 
 const volumeStep = 0.05
 
+var errNothingPlays = errors.New("nothing is playing")
+
 // control does what a person or Home Assistant asks for: one of playerCommands, next, previous, or
 // a number of seconds to skip, like +30 or -10.
 func control(p Player, command, app string) (string, error) {

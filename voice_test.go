@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 type appsOnly struct {
@@ -67,6 +68,43 @@ func TestControl(t *testing.T) {
 	control(p, "volume_up", "")
 	if p.state.Volume != 1 {
 		t.Error("too loud", p.state.Volume)
+	}
+}
+
+// closedPlayer has nothing to play until its program was asked for a few times.
+type closedPlayer struct {
+	pretendPlayer
+	asked, ready int
+}
+
+func (p *closedPlayer) Do(command, app string) error {
+	if p.asked++; p.asked < p.ready {
+		return errNothingPlays
+	}
+	return p.pretendPlayer.Do(command, app)
+}
+
+func TestPlayOpensTheProgram(t *testing.T) {
+	playerLooks = time.Millisecond
+	pc := &appsOnly{apps: []App{{ID: "1", Name: "Spotify"}}}
+	for _, test := range []struct {
+		command, app, opened string
+		ready                int
+		works                bool
+	}{
+		{"play", "Spotify", "Spotify", 4, true},
+		{"play", "Spotify", "", 1, true},
+		{"play", "Spotify", "Spotify", 1000, false},
+		{"play", "", "", 4, false},
+		{"pause", "Spotify", "", 4, false},
+		{"play", "Winamp", "", 4, false},
+	} {
+		pc.opened = ""
+		p := &closedPlayer{ready: test.ready}
+		_, err := voiceServices(pc, p, nil, func() {})[1].Run([]string{test.command, test.app})
+		if pc.opened != test.opened || (err == nil) != test.works {
+			t.Errorf("%+v: opened %q, %v", test, pc.opened, err)
+		}
 	}
 }
 

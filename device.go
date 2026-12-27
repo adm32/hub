@@ -225,8 +225,10 @@ func (d *Device) talk(connection net.Conn) error {
 			d.play(content)
 			change()
 		case executeService:
-			err = d.serve(c, content)
-			change()
+			go func() { // Opening a player can take a while
+				d.serve(c, content)
+				change()
+			}()
 		case disconnectRequest:
 			c.writeMessage(disconnectResponse, nil)
 			return nil

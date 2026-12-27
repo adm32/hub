@@ -230,8 +230,6 @@ func chosen(sessions []session, app string) *session {
 	return best
 }
 
-var errNothingPlays = errors.New("nothing is playing")
-
 func (p *player) Do(command, app string) error {
 	method, ok := map[string]int{"play": 10, "pause": 11, "stop": 12, "next": 16, "previous": 17}[command]
 	if !ok {
