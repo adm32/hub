@@ -36,7 +36,7 @@ async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
     # Home Assistant refuses everything that isn't in here
     can = player.feature_flags_compat(client.api_version)
     for feature in ("PLAY", "PAUSE", "STOP", "VOLUME_SET", "VOLUME_STEP", "VOLUME_MUTE"):
-        assert MediaPlayerEntityFeature[feature] in can, f"Home Assistant can't use {feature}: {can!r}"
+        assert MediaPlayerEntityFeature[feature] & can, f"Home Assistant can't use {feature}: {can}"
 
     states: list[MediaPlayerEntityState] = []
     client.subscribe_states(lambda state: states.append(state) if isinstance(state, MediaPlayerEntityState) else None)
