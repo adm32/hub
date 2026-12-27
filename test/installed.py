@@ -56,13 +56,14 @@ async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
 async def check_services(client: APIClient, services: dict) -> None:
     assert sorted(services) == ["media", "open"], services
 
-    async def ask(name: str, **details: str) -> str:
-        answer = await client.execute_service(services[name], details, return_response=False)
-        print(name, details, answer)
+    async def ask(service: str, /, **details: str) -> str:
+        answer = await client.execute_service(services[service], details, return_response=False)
+        print(service, details, answer)
         return "" if answer.success else answer.error_message or "failed"
 
     assert await ask("open", name="Task Manager", search="") == ""
     assert await ask("open", name="YouTube", search="lo-fi") == ""
+    assert written("Dry run: open https://www.youtube.com/results?search_query=lo-fi") == 1
     assert "no program" in await ask("open", name="Something nobody has", search="")
     assert "choose one" in await ask("open", name="Windows", search="")
     assert await ask("media", command="+30", app="") == ""

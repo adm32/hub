@@ -15,6 +15,10 @@ func shutDownPC() error {
 }
 
 func openPage(url string) error {
+	if os.Getenv("HUB_DRY_RUN") != "" {
+		log.Printf("Dry run: open %s", url)
+		return nil
+	}
 	return run("rundll32", "url.dll,FileProtocolHandler", url)
 }
 
