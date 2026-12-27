@@ -7,7 +7,7 @@ import os
 import pathlib
 import time
 
-from aioesphomeapi import APIClient, ButtonInfo, MediaPlayerCommand, MediaPlayerEntityState, MediaPlayerInfo, MediaPlayerState
+from aioesphomeapi import APIClient, ButtonInfo, MediaPlayerCommand, MediaPlayerEntityFeature, MediaPlayerEntityState, MediaPlayerInfo, MediaPlayerState
 from aioesphomeapi.core import InvalidEncryptionKeyAPIError, RequiresEncryptionAPIError
 
 FOLDER = pathlib.Path(os.environ["APPDATA"], "Hub")
@@ -33,6 +33,11 @@ async def refused(key: str | None, error: type[Exception]) -> None:
 
 
 async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
+    # Home Assistant refuses everything that isn't in here
+    can = player.feature_flags_compat(client.api_version)
+    for feature in ("PLAY", "PAUSE", "STOP", "VOLUME_SET", "VOLUME_STEP", "VOLUME_MUTE"):
+        assert MediaPlayerEntityFeature[feature] in can, f"Home Assistant can't use {feature}: {can!r}"
+
     states: list[MediaPlayerEntityState] = []
     client.subscribe_states(lambda state: states.append(state) if isinstance(state, MediaPlayerEntityState) else None)
 

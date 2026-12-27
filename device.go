@@ -265,7 +265,8 @@ func (d *Device) list(c *client) error {
 		}
 	}
 	if d.Player != nil {
-		player := fields{}.text(1, playerID).fixed(2, keyOf(playerID)).text(3, "Player").text(5, "mdi:play-box").number(8, 1)
+		player := fields{}.text(1, playerID).fixed(2, keyOf(playerID)).text(3, "Player").text(5, "mdi:play-box").
+			number(8, 1).number(11, playerFeatures)
 		if err := c.writeMessage(listPlayerResponse, player); err != nil {
 			return err
 		}
@@ -284,6 +285,10 @@ func (d *Device) list(c *client) error {
 }
 
 const playerID = "player"
+
+// playerFeatures are Home Assistant's numbers for what the player can do. Without them it refuses to
+// change the volume and shows no buttons.
+const playerFeatures = 1 /* pause */ | 1<<2 /* volume */ | 1<<3 /* mute */ | 1<<10 /* louder, quieter */ | 1<<12 /* stop */ | 1<<14 /* play */
 
 // follow tells Home Assistant what plays, whenever that changes.
 func (d *Device) follow(c *client, changed, gone <-chan struct{}) {
