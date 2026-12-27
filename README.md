@@ -4,7 +4,7 @@ The PC's part of Hub, one place to see and control everything. The home screen i
 Umbrel, as the app **Hub** from [Adam's Apps](https://github.com/adm32/umbrel-app-store). This program
 shows it how the PC is doing, the games and apps on its desktop, and its wallpaper, and opens games
 or turns off the PC when asked. It also lets [Home Assistant](https://www.home-assistant.io) turn the
-PC off, for example with a voice command. If you allow it, a phone or tablet can also be the PC's
+PC off, open programs, and pause or play whatever plays on the PC, for example with a voice command. If you allow it, a phone or tablet can also be the PC's
 trackpad and keyboard, on the Umbrel's page `remote.html`.
 
 ## Install
@@ -23,13 +23,28 @@ The hub then starts with Windows. To open its page again, open **Hub** in the St
 **Shut Down** waits 10 seconds, so you can still cancel it. It doesn't force programs to close: if one
 has unsaved work, Windows asks you first and the PC stays on.
 
+## In Home Assistant
+
+- **Player**: a media player for whatever plays on the PC, in any program or browser, and its volume.
+  Pausing pauses everything, and playing goes on with the same.
+- **Buttons**: Shut Down, Cancel Shutdown, Show Desktop, Close Window (like its X, so it can still ask
+  to save), and Game Mode if Squircle Home is installed.
+- The action `esphome.<name>_open` opens a program, game or website by its `name`: anything in the
+  Start menu, on the desktop or in Steam and Epic, or YouTube, Netflix, Google, Twitch, Prime Video,
+  HBO Max and Disney+. With `search`, it searches there. A part of the name is enough if only one has it.
+- The action `esphome.<name>_media` takes a `command` (play, pause, toggle, stop, next, previous, mute,
+  unmute, volume_up, volume_down, or seconds to skip like +30 or -10) and an `app`, which can be empty.
+
+If something isn't possible, the action fails with a sentence that says why.
+
 ## Security
 
 - Home Assistant's connection is encrypted, and only works with the key. Windows Firewall only lets
-  devices in the home network connect.
+  devices in the home network connect. It can open what is in the PC's own Start menu and a fixed list
+  of websites, never another address, file or command.
 - The page only works on the PC itself, and other websites can't press its buttons.
 - The connection to the Umbrel is encrypted with its own key, always starts from the PC, and can only
-  open what is in the PC's own list, turn it off, or cancel that.
+  open the apps and games in the PC's own list and press the buttons above.
 - **Remote** is off until you turn it on, on the hub's page on the PC. While it is on, everyone who can
   log in to the Umbrel can move the mouse, type, and close windows on the PC. It has its own encrypted
   connection, with new keys every time. It can't touch programs that run as administrator, Windows'
@@ -61,7 +76,9 @@ It is written in Go. GitHub tests every push on Windows, including the installer
 | `link.go` | The connection to the Umbrel. Its `report` and `answer` match `src/hub/pc.go` there |
 | `remote.go`, `stream.go` | The remote and its connection. `stream.go` is the same file in `src/hub` there |
 | `input_windows.go` | Moves the mouse, types, and closes windows |
-| `apps.go` | Finds games and apps: desktop shortcuts, Steam, Epic |
+| `apps.go`, `programs_windows.go` | Finds games and apps: desktop shortcuts, Steam, Epic, and the Start menu |
+| `player.go`, `player_windows.go` | What plays on the PC, and its volume |
+| `voice.go` | The actions for voice commands, and the websites they can open |
 | `computer.go`, `computer_windows.go` | Processor, graphics card, drives, icons, wallpaper, Tailscale |
 | `pretend.go` | A pretend PC for tests |
 | `page.go`, `web/index.html` | The page |

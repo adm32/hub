@@ -18,7 +18,8 @@ type testPC struct {
 	opened chan string
 }
 
-func (testPC) Apps() []App { return []App{{ID: "a1", Name: "Game", Game: true, path: "steam://1"}} }
+func (testPC) Apps() []App       { return []App{{ID: "a1", Name: "Game", Game: true, path: "steam://1"}} }
+func (t testPC) Programs() []App { return t.Apps() }
 func (p testPC) Open(a App) error {
 	p.opened <- a.path
 	return nil

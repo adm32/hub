@@ -20,7 +20,15 @@ func TestComputer(t *testing.T) {
 	if running, _ := pc.Running([]App{{ID: "me", target: self}}); len(running) != 1 {
 		t.Error("didn't find its own process")
 	}
-	t.Log(len(pc.Apps()), "apps")
+	apps, start := pc.Apps(), time.Now()
+	programs := pc.Programs()
+	t.Log(len(apps), "apps,", len(programs), "programs in", time.Since(start))
+	if len(programs) < len(apps)+10 {
+		t.Error("the Start menu is missing")
+	}
+	if _, err := findApp(programs, "Task Manager"); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestIcon(t *testing.T) {

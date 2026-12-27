@@ -60,16 +60,19 @@ func serve(page net.Listener, background bool) error {
 	if err != nil {
 		return err
 	}
-	device := &Device{Name: name, MAC: settings.MAC, Version: version, Key: settings.Key, Modules: modules()}
+	hands, computer := newHands(), newComputer()
+	player := newPlayer(hands)
+	device := &Device{Name: name, MAC: settings.MAC, Version: version, Key: settings.Key, Modules: modules(hands),
+		Player: player, Services: voiceServices(computer, player, openPage, func() { comeForward(hands) })}
 	listener, err := net.Listen("tcp4", fmt.Sprintf(":%d", devicePort))
 	if err != nil {
 		return err
 	}
 	log.Printf("Hub %s started as %s", version, name)
 
-	link := newLink(settings, name, version, device.Modules, newComputer())
+	link := newLink(settings, name, version, device.Modules, computer)
 	go link.Run(context.Background())
-	remote := newRemote(link, newHands(), settings.Remote)
+	remote := newRemote(link, hands, settings.Remote)
 	go remote.Run(context.Background())
 	var saving sync.Mutex
 	connect := func(server string, key []byte) error {

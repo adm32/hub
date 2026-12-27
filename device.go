@@ -7,15 +7,17 @@ import (
 	"hash/fnv"
 	"io"
 	"log"
+	"math"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/flynn/noise"
 )
 
 // Device lets Home Assistant connect with its ESPHome integration, and shows it the actions of all
-// modules as buttons. The protocol is described at
+// modules as buttons, what plays on the PC as a media player, and the services. The protocol is described at
 // https://developers.esphome.io/architecture/api/protocol_details/ and always encrypted here.
 type Device struct {
 	Name    string
@@ -23,6 +25,9 @@ type Device struct {
 	Version string
 	Key     []byte
 	Modules []Module
+
+	Player   Player
+	Services []Service
 }
 
 // Message types, from https://github.com/esphome/esphome/blob/dev/esphome/components/api/api.proto
@@ -39,13 +44,23 @@ const (
 	deviceInfoResponse  = 10
 	listRequest         = 11
 	listDoneResponse    = 19
+	subscribeStates     = 20
+	listServiceResponse = 41
+	executeService      = 42
 	listButtonResponse  = 61
 	buttonPressRequest  = 62
+	listPlayerResponse  = 63
+	playerStateResponse = 64
+	playerCommand       = 65
+	serviceResponse     = 131
 	encryptedFrame      = 1
 	maxFrame            = 4096
 	handshakeTimeout    = 10 * time.Second
 	idleTimeout         = 3 * time.Minute // Home Assistant sends a ping every 20 seconds
 	encryptionAlgorithm = "NoiseAPIInit"
+
+	playerEvery = 2 * time.Second // How often to look at what plays, while Home Assistant is connected
+	playerSoon  = 300 * time.Millisecond
 )
 
 func (d *Device) Serve(listener net.Listener) error {
@@ -69,6 +84,7 @@ type client struct {
 	reader     *bufio.Reader
 	send       *noise.CipherState
 	receive    *noise.CipherState
+	writing    sync.Mutex
 }
 
 func (c *client) readFrame() ([]byte, error) {
@@ -99,6 +115,8 @@ func (c *client) writeFrame(content []byte) error {
 }
 
 func (c *client) writeMessage(kind uint16, content []byte) error {
+	c.writing.Lock()
+	defer c.writing.Unlock()
 	message := binary.BigEndian.AppendUint16(nil, kind)
 	message = binary.BigEndian.AppendUint16(message, uint16(len(content)))
 	encrypted, err := c.send.Encrypt(nil, nil, append(message, content...))
@@ -170,6 +188,15 @@ func (d *Device) talk(connection net.Conn) error {
 		return err
 	}
 	log.Printf("Connected to %v", connection.RemoteAddr())
+	changed, gone := make(chan struct{}, 1), make(chan struct{})
+	defer close(gone)
+	following := false
+	change := func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
 	for {
 		connection.SetDeadline(time.Now().Add(idleTimeout))
 		kind, content, err := c.readMessage()
@@ -178,7 +205,7 @@ func (d *Device) talk(connection net.Conn) error {
 		}
 		switch kind {
 		case helloRequest:
-			err = c.writeMessage(helloResponse, fields{}.number(1, 1).number(2, 10).text(4, d.id()))
+			err = c.writeMessage(helloResponse, fields{}.number(1, 1).number(2, 13).text(4, d.id()))
 		case loginRequest:
 			err = c.writeMessage(loginResponse, nil)
 		case pingRequest:
@@ -189,6 +216,17 @@ func (d *Device) talk(connection net.Conn) error {
 			err = d.list(c)
 		case buttonPressRequest:
 			d.press(content)
+		case subscribeStates:
+			if d.Player != nil && !following {
+				following = true
+				go d.follow(c, changed, gone)
+			}
+		case playerCommand:
+			d.play(content)
+			change()
+		case executeService:
+			err = d.serve(c, content)
+			change()
 		case disconnectRequest:
 			c.writeMessage(disconnectResponse, nil)
 			return nil
@@ -224,7 +262,122 @@ func (d *Device) list(c *client) error {
 			}
 		}
 	}
+	if d.Player != nil {
+		player := fields{}.text(1, playerID).fixed(2, keyOf(playerID)).text(3, "Player").text(5, "mdi:play-box").number(8, 1)
+		if err := c.writeMessage(listPlayerResponse, player); err != nil {
+			return err
+		}
+	}
+	for _, service := range d.Services {
+		const text, tellsProblems = 3, 100
+		message := fields{}.text(1, service.Name).fixed(2, keyOf(service.Name)).number(4, tellsProblems)
+		for _, arg := range service.Args {
+			message = message.text(3, string(fields{}.text(1, arg).number(2, text)))
+		}
+		if err := c.writeMessage(listServiceResponse, message); err != nil {
+			return err
+		}
+	}
 	return c.writeMessage(listDoneResponse, nil)
+}
+
+const playerID = "player"
+
+// follow tells Home Assistant what plays, whenever that changes.
+func (d *Device) follow(c *client, changed, gone <-chan struct{}) {
+	var told PlayerState
+	for {
+		if state := d.Player.State(); state != told {
+			muted := uint64(0)
+			if state.Muted {
+				muted = 1
+			}
+			message := fields{}.fixed(1, keyOf(playerID)).number(2, uint64(state.Status)).fixed(3, math.Float32bits(state.Volume)).number(4, muted)
+			if c.writeMessage(playerStateResponse, message) != nil {
+				return
+			}
+			told = state
+		}
+		select {
+		case <-gone:
+			return
+		case <-changed:
+			time.Sleep(playerSoon) // Players need a moment
+		case <-time.After(playerEvery):
+		}
+	}
+}
+
+func (d *Device) play(content []byte) {
+	command, volume := uint64(len(playerCommands)), float32(-1)
+	hasCommand := false
+	isPlayer := false
+	eachField(content, func(field, number uint64, _ []byte) {
+		switch field {
+		case 1:
+			isPlayer = number == uint64(keyOf(playerID))
+		case 2:
+			hasCommand = number != 0
+			command = 0 // Zeros aren't sent
+		case 3:
+			command = number
+		case 4:
+			volume = 0
+		case 5:
+			volume = math.Float32frombits(uint32(number))
+		}
+	})
+	if d.Player == nil || !isPlayer {
+		return
+	}
+	if volume >= 0 {
+		if err := d.Player.SetVolume(volume); err != nil {
+			log.Printf("Volume: %v", err)
+		}
+	}
+	if hasCommand && command < uint64(len(playerCommands)) {
+		done, err := control(d.Player, playerCommands[command], "")
+		log.Printf("Home Assistant's player command %s: %s %v", playerCommands[command], done, err)
+	}
+}
+
+func (d *Device) serve(c *client, content []byte) error {
+	var key, call uint64
+	var args []string
+	eachField(content, func(field, number uint64, message []byte) {
+		switch field {
+		case 1:
+			key = number
+		case 2:
+			arg := ""
+			eachField(message, func(field, _ uint64, text []byte) {
+				if field == 4 {
+					arg = string(text)
+				}
+			})
+			args = append(args, arg)
+		case 3:
+			call = number
+		}
+	})
+	problem := errors.New("this PC doesn't know that")
+	for _, service := range d.Services {
+		if uint64(keyOf(service.Name)) == key && len(args) == len(service.Args) {
+			var done string
+			done, problem = service.Run(args)
+			log.Printf("Home Assistant asked for %s %q: %s %v", service.Name, args, done, problem)
+		}
+	}
+	if call == 0 {
+		return nil // It doesn't want to know
+	}
+	answer := fields{}.number(1, call)
+	if problem == nil {
+		answer = answer.number(2, 1)
+	} else {
+		answer = answer.text(3, problem.Error())
+	}
+	return c.writeMessage(serviceResponse, answer)
 }
 
 func (d *Device) press(content []byte) {
@@ -247,8 +400,12 @@ func buttonID(module Module, action Action) string {
 
 // buttonKey stays the same when other modules are added or removed.
 func buttonKey(module Module, action Action) uint32 {
+	return keyOf(buttonID(module, action))
+}
+
+func keyOf(id string) uint32 {
 	hash := fnv.New32a()
-	hash.Write([]byte(buttonID(module, action)))
+	hash.Write([]byte(id))
 	return hash.Sum32()
 }
 
@@ -266,4 +423,44 @@ func (f fields) text(field uint64, value string) fields {
 
 func (f fields) fixed(field uint64, value uint32) fields {
 	return binary.LittleEndian.AppendUint32(binary.AppendUvarint(f, field<<3|5), value)
+}
+
+// eachField reads such a message, up to the first part that makes no sense.
+func eachField(content []byte, do func(field, number uint64, text []byte)) {
+	for len(content) > 0 {
+		tag, size := binary.Uvarint(content)
+		if size <= 0 {
+			return
+		}
+		content = content[size:]
+		var number uint64
+		var text []byte
+		switch tag & 7 {
+		case 0:
+			if number, size = binary.Uvarint(content); size <= 0 {
+				return
+			}
+		case 1:
+			if size = 8; len(content) < size {
+				return
+			}
+			number = binary.LittleEndian.Uint64(content)
+		case 2:
+			length, start := binary.Uvarint(content)
+			if start <= 0 || length > uint64(len(content)-start) {
+				return
+			}
+			size = start + int(length)
+			text = content[start:size]
+		case 5:
+			if size = 4; len(content) < size {
+				return
+			}
+			number = uint64(binary.LittleEndian.Uint32(content))
+		default:
+			return
+		}
+		content = content[size:]
+		do(tag>>3, number, text)
+	}
 }

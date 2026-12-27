@@ -1,0 +1,134 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"path"
+	"strings"
+	"unicode"
+)
+
+// Service is something Home Assistant can ask for with more details than a button has. It hears what
+// went wrong, so the voice assistant can say it.
+type Service struct {
+	Name string
+	Args []string // Their names. All of them are texts.
+	Run  func(args []string) (done string, err error)
+}
+
+// voiceServices are for voice commands. They only open what the PC lists itself and the websites below.
+func voiceServices(pc PC, player Player, openAddress func(string) error, comeForward func()) []Service {
+	return []Service{
+		{"open", []string{"name", "search"}, func(args []string) (string, error) {
+			name, search := args[0], strings.TrimSpace(args[1])
+			var problem error
+			comeForward()
+			if search == "" {
+				app, err := findApp(pc.Programs(), name)
+				if err == nil {
+					if err = pc.Open(app); err != nil {
+						log.Print(err)
+						return "", errors.New(app.Name + " couldn't be opened")
+					}
+					return "Opening " + app.Name, nil
+				}
+				problem = err
+			}
+			address := websiteAddress(name, search)
+			if address == "" {
+				if problem == nil {
+					problem = errors.New("Searching doesn't work in " + name)
+				}
+				return "", problem
+			}
+			if err := openAddress(address); err != nil {
+				log.Print(err)
+				return "", errors.New(name + " couldn't be opened")
+			}
+			return "Opening " + name, nil
+		}},
+		{"media", []string{"command", "app"}, func(args []string) (string, error) {
+			return control(player, args[0], args[1])
+		}},
+	}
+}
+
+// websites can be opened by name. The second address searches for the words that come after it.
+var websites = map[string][2]string{
+	"youtube":      {"https://www.youtube.com/", "https://www.youtube.com/results?search_query="},
+	"youtubemusic": {"https://music.youtube.com/", "https://music.youtube.com/search?q="},
+	"netflix":      {"https://www.netflix.com/", "https://www.netflix.com/search?q="},
+	"google":       {"https://www.google.com/", "https://www.google.com/search?q="},
+	"hbomax":       {"https://play.hbomax.com/", ""},
+	"disney":       {"https://www.disneyplus.com/", ""},
+	"primevideo":   {"https://www.primevideo.com/", "https://www.primevideo.com/search?phrase="},
+	"twitch":       {"https://www.twitch.tv/", "https://www.twitch.tv/search?term="},
+	"spotify":      {"spotify:", "spotify:search:"},
+}
+
+func websiteAddress(name, search string) string {
+	addresses := websites[plain(name)]
+	if search == "" || addresses[1] == "" {
+		return addresses[0]
+	}
+	if letters := []rune(search); len(letters) > 200 {
+		search = string(letters[:200])
+	}
+	return addresses[1] + strings.ReplaceAll(url.QueryEscape(search), "+", "%20")
+}
+
+// findApp finds a program by its name, or by a part of the name if only one has that.
+func findApp(apps []App, name string) (App, error) {
+	wanted := plain(name)
+	if wanted == "" {
+		return App{}, errors.New("say what to open")
+	}
+	var found []App
+	names := map[string]bool{}
+	for _, app := range apps {
+		full := plain(app.Name)
+		if full == wanted {
+			return app, nil
+		}
+		if strings.Contains(full, wanted) && !names[full] {
+			names[full] = true
+			found = append(found, app)
+		}
+	}
+	if len(found) == 0 {
+		return App{}, fmt.Errorf("there is no program called %s on the PC", name)
+	}
+	if len(found) > 1 {
+		list := []string{}
+		for _, app := range found[:min(len(found), 8)] {
+			list = append(list, app.Name)
+		}
+		return App{}, fmt.Errorf("choose one of these names: %s", strings.Join(list, ", "))
+	}
+	return found[0], nil
+}
+
+// isProgram leaves out what the Start menu has besides programs: manuals, websites and uninstallers.
+func isProgram(name, id string) bool {
+	name, id = strings.ToLower(name), strings.ToLower(id)
+	if name == "" || id == "" || strings.HasPrefix(id, "http") || strings.Contains(name, "uninstall") {
+		return false
+	}
+	switch path.Ext(strings.ReplaceAll(id, `\`, "/")) {
+	case ".pdf", ".chm", ".txt", ".htm", ".html", ".url", ".ini", ".rtf", ".md":
+		return false
+	}
+	return !strings.HasPrefix(path.Base(strings.ReplaceAll(id, `\`, "/")), "unins")
+}
+
+// plain leaves only the letters and digits of a name, in lower case.
+func plain(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
+}

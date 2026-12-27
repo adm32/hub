@@ -20,8 +20,31 @@ type Action struct {
 	Run func() string `json:"-"`
 }
 
-func modules() []Module {
-	return []Module{
-		pcModule(shutDownDelay, shutDownPC),
+func modules(hands Hands) []Module {
+	pc := pcModule(shutDownDelay, shutDownPC)
+	pc.Actions = append(pc.Actions, Action{ID: "show_desktop", Name: "Show Desktop", Icon: "mdi:monitor", Run: func() string {
+		if err := press(hands, []string{"win", "d"}); err != nil {
+			return "Not done: " + err.Error()
+		}
+		return "Showing the desktop"
+	}})
+	pc.Actions = append(pc.Actions, Action{ID: "close_window", Name: "Close Window", Icon: "mdi:close-box", Run: func() string {
+		window := hands.Front()
+		if window.ID == "" {
+			return "There is no window to close"
+		}
+		if err := hands.Close(window.ID, false); err != nil {
+			return "Not closed: " + err.Error()
+		}
+		return "Closing " + window.Name
+	}})
+	if startGameMode := gameMode(); startGameMode != nil {
+		pc.Actions = append(pc.Actions, Action{ID: "game_mode", Name: "Game Mode", Icon: "mdi:controller", Run: func() string {
+			if err := startGameMode(); err != nil {
+				return "Game Mode couldn't be opened"
+			}
+			return "Opening Game Mode"
+		}})
 	}
+	return []Module{pc}
 }

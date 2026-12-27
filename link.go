@@ -50,6 +50,7 @@ type Link struct {
 type PC interface {
 	Stats(detailed bool) Stats
 	Apps() []App
+	Programs() []App // Apps and everything else that can be opened by its name
 	Running([]App) (running []string, playing string)
 	Icon(App) (png []byte, full bool)
 	Wallpaper() []byte
