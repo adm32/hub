@@ -21,7 +21,7 @@ func (a *appsOnly) Open(app App) error {
 func TestOpenByVoice(t *testing.T) {
 	pc := &appsOnly{apps: []App{{ID: "1", Name: "Spotify"}, {ID: "2", Name: "Euro Truck Simulator 2"}, {ID: "3", Name: "Visual Studio Code"}, {ID: "4", Name: "Visual Studio 2026"}}}
 	address := ""
-	open := voiceServices(pc, &pretendPlayer{}, func(a string) error { address = a; return nil }, func() {})[0].Run
+	open := voiceServices(pc, &pretendPlayer{}, pretendHands{}, func(a string) error { address = a; return nil }, func() {}, nil)[0].Run
 	for _, test := range []struct{ name, search, app, address string }{
 		{"spotify", "", "Spotify", ""},
 		{"Euro Truck", "", "Euro Truck Simulator 2", ""},
@@ -101,7 +101,7 @@ func TestPlayOpensTheProgram(t *testing.T) {
 	} {
 		pc.opened = ""
 		p := &closedPlayer{ready: test.ready}
-		_, err := voiceServices(pc, p, nil, func() {})[1].Run([]string{test.command, test.app})
+		_, err := voiceServices(pc, p, pretendHands{}, nil, func() {}, nil)[1].Run([]string{test.command, test.app})
 		if pc.opened != test.opened || (err == nil) != test.works {
 			t.Errorf("%+v: opened %q, %v", test, pc.opened, err)
 		}

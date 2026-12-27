@@ -36,13 +36,17 @@ has unsaved work, Windows asks you first and the PC stays on.
   unmute, volume_up, volume_down, or seconds to skip like +30 or -10) and an `app`, which can be empty.
   To play in a program that isn't open, it opens it first.
 
+- The action `esphome.<name>_watch` plays the best video that YouTube has for the words in `search`. With
+  `long` as its `kind`, it looks for hours of it, like a fireplace or a playlist. With `yes` as
+  `fullscreen`, the video fills the screen. What played before is paused.
+
 If something isn't possible, the action fails with a sentence that says why.
 
 ## Security
 
 - Home Assistant's connection is encrypted, and only works with the key. Windows Firewall only lets
-  devices in the home network connect. It can open what is in the PC's own Start menu and a fixed list
-  of websites, never another address, file or command.
+  devices in the home network connect. It can open what is in the PC's own Start menu a fixed list
+  of websites and videos of YouTube, never another address, file or command.
 - The page only works on the PC itself, and other websites can't press its buttons.
 - The connection to the Umbrel is encrypted with its own key, always starts from the PC, and can only
   open the apps and games in the PC's own list and press the buttons above.
@@ -79,7 +83,7 @@ It is written in Go. GitHub tests every push on Windows, including the installer
 | `input_windows.go` | Moves the mouse, types, and closes windows |
 | `apps.go`, `programs_windows.go` | Finds games and apps: desktop shortcuts, Steam, Epic, and the Start menu |
 | `player.go`, `player_windows.go` | What plays on the PC, and its volume |
-| `voice.go` | The actions for voice commands, and the websites they can open |
+| `voice.go`, `youtube.go` | The actions for voice commands, the websites they can open, and how the best video is found |
 | `computer.go`, `computer_windows.go` | Processor, graphics card, drives, icons, wallpaper, Tailscale |
 | `pretend.go` | A pretend PC for tests |
 | `page.go`, `web/index.html` | The page |

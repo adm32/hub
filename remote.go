@@ -31,6 +31,8 @@ type Hands interface {
 type Window struct {
 	ID   string `json:"id"` // Empty if there is nothing to close, like on the desktop
 	Name string `json:"name"`
+	// It fills the whole screen
+	full bool
 }
 
 // Remote lets a phone or tablet be the mouse and keyboard of this PC, through the hub on the home

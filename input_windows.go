@@ -20,6 +20,9 @@ var (
 	postMessage  = user32.NewProc("PostMessageW")
 	windowText   = user32.NewProc("GetWindowTextW")
 	getAncestor  = user32.NewProc("GetAncestor")
+	monitorOf    = user32.NewProc("MonitorFromWindow")
+	monitorInfo  = user32.NewProc("GetMonitorInfoW")
+	windowRect   = user32.NewProc("GetWindowRect")
 	errProtected = errors.New("Windows is showing something that only the PC's own mouse can use")
 )
 
@@ -195,7 +198,21 @@ func (hands) Front() Window {
 	if process == 0 || notClosable[program] && windows.UTF16ToString(class) != "CabinetWClass" { // Folders can be closed
 		return Window{Name: "Desktop"}
 	}
-	return Window{fmt.Sprintf("%x-%x", uintptr(window), process), name}
+	return Window{fmt.Sprintf("%x-%x", uintptr(window), process), name, fillsScreen(window)}
+}
+
+func fillsScreen(window windows.HWND) bool {
+	const nearest = 2
+	monitor, _, _ := monitorOf.Call(uintptr(window), nearest)
+	info := struct {
+		size         uint32
+		screen, work windows.Rect
+		flags        uint32
+	}{size: 40}
+	var place windows.Rect
+	known, _, _ := monitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info)))
+	found, _, _ := windowRect.Call(uintptr(window), uintptr(unsafe.Pointer(&place)))
+	return known != 0 && found != 0 && place == info.screen
 }
 
 func (h hands) Close(id string, force bool) error {

@@ -63,7 +63,7 @@ func serve(page net.Listener, background bool) error {
 	hands, computer := newHands(), newComputer()
 	player := newPlayer(hands)
 	device := &Device{Name: name, MAC: settings.MAC, Version: version, Key: settings.Key, Modules: modules(hands),
-		Player: player, Services: voiceServices(computer, player, openPage, func() { comeForward(hands) })}
+		Player: player, Services: voiceServices(computer, player, hands, openPage, func() { comeForward(hands) }, findVideo)}
 	listener, err := net.Listen("tcp4", fmt.Sprintf(":%d", devicePort))
 	if err != nil {
 		return err

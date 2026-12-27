@@ -24,8 +24,9 @@ const playerOpens = 20
 
 var playerLooks = time.Second
 
-// voiceServices are for voice commands. They only open what the PC lists itself and the websites below.
-func voiceServices(pc PC, player Player, openAddress func(string) error, comeForward func()) []Service {
+// voiceServices are for voice commands. They only open what the PC lists itself, the websites below,
+// and videos of YouTube.
+func voiceServices(pc PC, player Player, hands Hands, openAddress func(string) error, comeForward func(), find func(search string, long bool) (Video, error)) []Service {
 	return []Service{
 		{"open", []string{"name", "search"}, func(args []string) (string, error) {
 			name, search := args[0], strings.TrimSpace(args[1])
@@ -76,6 +77,32 @@ func voiceServices(pc PC, player Player, openAddress func(string) error, comeFor
 				}
 			}
 			return "", errors.New(app.Name + " is open, but nothing is ready to play in it")
+		}},
+		{"watch", []string{"search", "kind", "fullscreen"}, func(args []string) (string, error) {
+			search := strings.TrimSpace(args[0])
+			if search == "" {
+				return "", errors.New("say what to watch")
+			}
+			address, done := websiteAddress("youtube", search), "Opening YouTube"
+			video, problem := find(search, args[1] == "long")
+			if problem == nil {
+				address, done = videoAddress+video.ID, "Playing "+video.Title
+				if err := player.Do("pause", ""); err != nil { // Two things at once would be noise
+					log.Print(err)
+				}
+			} else {
+				log.Print(problem)
+			}
+			before := hands.Front().Name
+			comeForward()
+			if err := openAddress(address); err != nil {
+				log.Print(err)
+				return "", errors.New("YouTube couldn't be opened")
+			}
+			if problem == nil && args[2] == "yes" {
+				go fillScreen(hands, before)
+			}
+			return done, nil
 		}},
 	}
 }

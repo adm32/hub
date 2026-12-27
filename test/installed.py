@@ -59,7 +59,7 @@ async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
 
 
 async def check_services(client: APIClient, services: dict) -> None:
-    assert sorted(services) == ["media", "open"], services
+    assert sorted(services) == ["media", "open", "watch"], services
 
     async def ask(service: str, /, **details: str) -> str:
         answer = await client.execute_service(services[service], details, return_response=False)
@@ -74,6 +74,11 @@ async def check_services(client: APIClient, services: dict) -> None:
     assert await ask("media", command="+30", app="") == ""
     assert await ask("media", command="explode", app="") != ""
     assert written("Dry run: player skip 30s") == 1
+    assert await ask("watch", search="fireplace 4k", kind="long", fullscreen="") == ""
+    # GitHub's computers may not get videos from YouTube, then the hub opens the search
+    print("The best video:", written("Dry run: open https://www.youtube.com/watch?v="))
+    assert written("Dry run: open https://www.youtube.com/watch?v=") + written("search_query=fireplace") == 1
+    assert await ask("watch", search="", kind="", fullscreen="") != ""
 
 
 async def main() -> None:
