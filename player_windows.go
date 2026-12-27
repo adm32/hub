@@ -93,7 +93,11 @@ type player struct {
 	jobs    chan func()
 	manager *object
 	paused  []string // What it paused itself, to go on with the same
-	silent  bool     // It already said that there is no sound
+	skipped struct { // The last skip, because players take a while to tell their new position
+		id     string
+		to, at int64
+	}
+	silent bool // It already said that there is no sound
 }
 
 func newPlayer(hands Hands) Player {
@@ -312,10 +316,14 @@ func (p *player) Skip(by time.Duration, app string) error {
 		if last <= first {
 			return errors.New("this can't be skipped")
 		}
+		var clock windows.Filetime
+		windows.GetSystemTimeAsFileTime(&clock)
+		now := int64(clock.HighDateTime)<<32 | int64(clock.LowDateTime)
+		if p.skipped.id == s.id && updated <= p.skipped.at && now-p.skipped.at < int64(time.Minute/100) {
+			position, updated = p.skipped.to, p.skipped.at
+		}
 		if s.status == playerPlaying { // Players only tell the position now and then
-			var now windows.Filetime
-			windows.GetSystemTimeAsFileTime(&now)
-			position += max(0, int64(now.HighDateTime)<<32|int64(now.LowDateTime)-updated)
+			position += max(0, now-updated)
 		}
 		position = max(first, min(last, position+int64(by/100)))
 		request, err := s.get(24, uintptr(position))
@@ -326,6 +334,7 @@ func (p *player) Skip(by time.Duration, app string) error {
 		if err = request.wait(unsafe.Pointer(&worked)); err == nil && !worked {
 			err = errors.New("this can't be skipped")
 		}
+		p.skipped.id, p.skipped.to, p.skipped.at = s.id, position, now
 		return err
 	})
 }
