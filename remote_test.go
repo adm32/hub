@@ -37,7 +37,7 @@ func (h *testHands) Move(x, y int) error           { return h.note("move %d %d",
 func (h *testHands) Button(b int, d bool) error    { return h.note("button %d %v", b, d) }
 func (h *testHands) Wheel(x, y int) error          { return h.note("wheel %d %d", x, y) }
 func (h *testHands) Type(t string) error           { return h.note("type %s", t) }
-func (h *testHands) Front() Window                 { return Window{"1-2", "Game"} }
+func (h *testHands) Front() Window                 { return Window{ID: "1-2", Name: "Game"} }
 func (h *testHands) Close(id string, f bool) error { return h.note("close %s %v", id, f) }
 func (h *testHands) Key(k string, d bool) error {
 	if k == "unknown" {
