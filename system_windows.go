@@ -6,12 +6,35 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // shutDownPC asks Windows to turn off. Programs with unsaved work can still stop it, because /f
 // isn't set. A delay in this command would set it.
 func shutDownPC() error {
 	return run("shutdown", "/s", "/t", "0")
+}
+
+func restartPC() error {
+	return run("shutdown", "/r", "/t", "0")
+}
+
+var (
+	lastInput = user32.NewProc("GetLastInputInfo")
+	tickCount = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetTickCount")
+)
+
+// untouched is how long nobody used the mouse, the keyboard or a phone as one.
+func untouched() time.Duration {
+	info := struct{ size, at uint32 }{size: 8}
+	if done, _, _ := lastInput.Call(uintptr(unsafe.Pointer(&info))); done == 0 {
+		return 0
+	}
+	now, _, _ := tickCount.Call()
+	return time.Duration(uint32(now)-info.at) * time.Millisecond // Also right when the counter starts again
 }
 
 func openPage(url string) error {

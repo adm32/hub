@@ -21,12 +21,18 @@ type Action struct {
 }
 
 func modules(hands Hands) []Module {
-	pc := pcModule(shutDownDelay, shutDownPC)
+	pc := pcModule(shutDownDelay, shutDownPC, restartPC)
 	pc.Actions = append(pc.Actions, Action{ID: "show_desktop", Name: "Show Desktop", Icon: "mdi:monitor", Run: func() string {
 		if err := press(hands, []string{"win", "d"}); err != nil {
 			return "Not done: " + err.Error()
 		}
 		return "Showing the desktop"
+	}})
+	pc.Actions = append(pc.Actions, Action{ID: "show_windows", Name: "Show Windows", Icon: "mdi:dock-window", Run: func() string {
+		if err := press(hands, []string{"win", "shift", "m"}); err != nil {
+			return "Not done: " + err.Error()
+		}
+		return "Showing the windows again"
 	}})
 	pc.Actions = append(pc.Actions, Action{ID: "close_window", Name: "Close Window", Icon: "mdi:close-box", Run: func() string {
 		window := hands.Front()

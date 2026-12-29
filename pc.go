@@ -11,25 +11,36 @@ import (
 const shutDownDelay = 10 * time.Second
 
 // pcModule controls the computer the hub runs on.
-func pcModule(delay time.Duration, shutDown func() error) Module {
+func pcModule(delay time.Duration, shutDown, restart func() error) Module {
 	var mutex sync.Mutex
 	var timer *time.Timer
 
-	start := func() string {
-		mutex.Lock()
-		defer mutex.Unlock()
-		if timer == nil {
-			log.Printf("Shutting down in %v", delay)
-			timer = time.AfterFunc(delay, func() {
+	soon := func(what string, do func() error) func() string {
+		return func() string {
+			mutex.Lock()
+			defer mutex.Unlock()
+			if timer != nil { // The last wish counts
+				timer.Stop()
+			}
+			log.Printf("%s in %v", what, delay)
+			var mine *time.Timer
+			mine = time.AfterFunc(delay, func() {
 				mutex.Lock()
-				timer = nil
+				current := timer == mine
+				if current {
+					timer = nil
+				}
 				mutex.Unlock()
-				if err := shutDown(); err != nil {
-					log.Printf("Shutting down failed: %v", err)
+				if !current {
+					return
+				}
+				if err := do(); err != nil {
+					log.Printf("%s failed: %v", what, err)
 				}
 			})
+			timer = mine
+			return fmt.Sprintf("%s in %.0f seconds", what, delay.Seconds())
 		}
-		return fmt.Sprintf("Shutting down in %.0f seconds", delay.Seconds())
 	}
 	cancel := func() string {
 		mutex.Lock()
@@ -47,8 +58,9 @@ func pcModule(delay time.Duration, shutDown func() error) Module {
 		Name:        "PC",
 		Description: "This computer",
 		Actions: []Action{
-			{ID: "shut_down", Name: "Shut Down", Icon: "mdi:power", Run: start},
+			{ID: "shut_down", Name: "Shut Down", Icon: "mdi:power", Run: soon("Shutting down", shutDown)},
 			{ID: "cancel_shut_down", Name: "Cancel Shut Down", Icon: "mdi:close", Run: cancel},
+			{ID: "restart", Name: "Restart", Icon: "mdi:restart", Run: soon("Restarting", restart)},
 		},
 	}
 }

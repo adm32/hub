@@ -34,7 +34,7 @@ type pretendPlayer struct{ state PlayerState }
 
 func (p *pretendPlayer) State() PlayerState {
 	if p.state.Status == 0 {
-		p.state = PlayerState{Status: playerPlaying, Volume: 0.5}
+		p.state = PlayerState{Status: playerPlaying, Volume: 0.5, Title: "A Film"}
 	}
 	return p.state
 }

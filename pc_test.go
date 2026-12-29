@@ -7,8 +7,9 @@ import (
 
 func TestShutDownAndCancel(t *testing.T) {
 	calls := make(chan bool, 5)
-	pc := pcModule(50*time.Millisecond, func() error { calls <- true; return nil })
-	start, cancel := pc.Actions[0].Run, pc.Actions[1].Run
+	restarts := make(chan bool, 5)
+	pc := pcModule(50*time.Millisecond, func() error { calls <- true; return nil }, func() error { restarts <- true; return nil })
+	start, cancel, restart := pc.Actions[0].Run, pc.Actions[1].Run, pc.Actions[2].Run
 
 	if message := cancel(); message != "Nothing to cancel" {
 		t.Error(message)
@@ -26,5 +27,17 @@ func TestShutDownAndCancel(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if len(calls) != 1 {
 		t.Fatalf("shut down %d times", len(calls))
+	}
+	start()
+	restart() // The last wish counts
+	time.Sleep(150 * time.Millisecond)
+	if len(calls) != 1 || len(restarts) != 1 {
+		t.Fatalf("shut down %d times, restarted %d times", len(calls), len(restarts))
+	}
+	restart()
+	cancel()
+	time.Sleep(150 * time.Millisecond)
+	if len(restarts) != 1 {
+		t.Fatal("restarted although it was canceled")
 	}
 }

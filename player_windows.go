@@ -98,6 +98,11 @@ type player struct {
 		to, at int64
 	}
 	silent bool // It already said that there is no sound
+	title  struct {
+		id, text string
+		status   playerStatus
+		at       time.Time
+	}
 }
 
 func newPlayer(hands Hands) Player {
@@ -201,9 +206,12 @@ func releaseAll(sessions []session) {
 }
 
 // name is the program of a session, like Spotify.exe.
-func (o *object) name() string {
+func (o *object) name() string { return o.words(6) }
+
+// words is for the methods that return a text.
+func (o *object) words(method int) string {
 	var text uintptr
-	if o.call(6, uintptr(unsafe.Pointer(&text))) != nil || text == 0 {
+	if o.call(method, uintptr(unsafe.Pointer(&text))) != nil || text == 0 {
 		return ""
 	}
 	defer deleteString.Call(text)
@@ -373,6 +381,30 @@ func (p *player) SetMuted(muted bool) error {
 	return p.volume(func(v *object) error { return v.call(14, value, 0) })
 }
 
+const titleEvery = 5 * time.Second // The next song can come while the program goes on playing
+
+// titleOf is what a program plays. It has to ask the program for that, so it doesn't do it each time.
+func (p *player) titleOf(s *session) string {
+	t := &p.title
+	if t.id == s.id && t.status == s.status && time.Since(t.at) < titleEvery {
+		return t.text
+	}
+	t.id, t.status, t.at = s.id, s.status, time.Now()
+	request, err := s.get(7)
+	if err != nil {
+		t.text = ""
+		return ""
+	}
+	var about *object
+	if request.wait(unsafe.Pointer(&about)) != nil || about == nil {
+		t.text = ""
+		return ""
+	}
+	defer about.release()
+	t.text = titleText(about.words(6), about.words(9))
+	return t.text
+}
+
 func (p *player) State() PlayerState {
 	state := PlayerState{Status: playerIdle}
 	p.run(func() error {
@@ -380,6 +412,7 @@ func (p *player) State() PlayerState {
 		defer releaseAll(sessions)
 		if s := chosen(sessions, ""); s != nil {
 			state.Status = s.status
+			state.Title = p.titleOf(s)
 		}
 		return err
 	})

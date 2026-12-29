@@ -7,7 +7,7 @@ import os
 import pathlib
 import time
 
-from aioesphomeapi import APIClient, ButtonInfo, MediaPlayerCommand, MediaPlayerEntityFeature, MediaPlayerEntityState, MediaPlayerInfo, MediaPlayerState
+from aioesphomeapi import APIClient, BinarySensorInfo, BinarySensorState, ButtonInfo, MediaPlayerCommand, MediaPlayerEntityFeature, MediaPlayerEntityState, MediaPlayerInfo, MediaPlayerState, TextSensorInfo, TextSensorState
 from aioesphomeapi.core import InvalidEncryptionKeyAPIError, RequiresEncryptionAPIError
 
 FOLDER = pathlib.Path(os.environ["APPDATA"], "Hub")
@@ -32,14 +32,22 @@ async def refused(key: str | None, error: type[Exception]) -> None:
     raise AssertionError("Connected without the right key")
 
 
-async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
+async def check_player(client: APIClient, player: MediaPlayerInfo, title: TextSensorInfo, use: BinarySensorInfo) -> None:
     # Home Assistant refuses everything that isn't in here
     can = player.feature_flags_compat(client.api_version)
     for feature in ("PLAY", "PAUSE", "STOP", "VOLUME_SET", "VOLUME_STEP", "VOLUME_MUTE"):
         assert MediaPlayerEntityFeature[feature] & can, f"Home Assistant can't use {feature}: {can}"
 
     states: list[MediaPlayerEntityState] = []
-    client.subscribe_states(lambda state: states.append(state) if isinstance(state, MediaPlayerEntityState) else None)
+    sensors: dict[int, object] = {}
+
+    def note(state: object) -> None:
+        if isinstance(state, MediaPlayerEntityState):
+            states.append(state)
+        elif isinstance(state, TextSensorState | BinarySensorState):
+            sensors[state.key] = state.state
+
+    client.subscribe_states(note)
 
     async def until(state: MediaPlayerState, volume: float) -> None:
         for _ in range(50):
@@ -49,6 +57,8 @@ async def check_player(client: APIClient, player: MediaPlayerInfo) -> None:
         raise AssertionError(f"The player should be {state} at {volume}: {states}")
 
     await until(MediaPlayerState.PLAYING, 0.5)
+    assert title.name == "Now Playing" and use.name == "In Use" and use.device_class == "occupancy", (title, use)
+    assert sensors == {title.key: "A Film", use.key: True}, sensors
     client.media_player_command(player.key, command=MediaPlayerCommand.PAUSE)
     await until(MediaPlayerState.PAUSED, 0.5)
     client.media_player_command(player.key, volume=0.3)
@@ -100,8 +110,8 @@ async def main() -> None:
     entities, services = await client.list_entities_services()
     buttons = {entity.object_id: entity for entity in entities if isinstance(entity, ButtonInfo)}
     print({name: button.name for name, button in buttons.items()})
-    assert list(buttons) == ["pc_shut_down", "pc_cancel_shut_down", "pc_show_desktop", "pc_close_window"]
-    await check_player(client, next(entity for entity in entities if isinstance(entity, MediaPlayerInfo)))
+    assert sorted(buttons) == sorted(["pc_shut_down", "pc_cancel_shut_down", "pc_restart", "pc_show_desktop", "pc_show_windows", "pc_close_window"])
+    await check_player(client, *(next(entity for entity in entities if isinstance(entity, kind)) for kind in (MediaPlayerInfo, TextSensorInfo, BinarySensorInfo)))
     await check_services(client, {service.name: service for service in services})
 
     client.button_command(buttons["pc_shut_down"].key)
@@ -114,6 +124,9 @@ async def main() -> None:
     assert shut_downs() == 0, "Shut down too early"
     await asyncio.sleep(4)
     assert shut_downs() == 1, "Didn't shut down"
+    client.button_command(buttons["pc_restart"].key)
+    await asyncio.sleep(12)
+    assert written('Dry run: shutdown ["/r"') == 1, "Didn't restart"
     await client.disconnect()
     print("All checks passed")
 

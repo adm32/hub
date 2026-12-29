@@ -49,6 +49,7 @@ func (h *testHands) Key(k string, d bool) error {
 func TestTouches(t *testing.T) {
 	hands := &testHands{}
 	r := newRemote(&Link{}, hands, true)
+	r.Player = &pretendPlayer{}
 	var answers []reply
 	for _, test := range []struct {
 		touch touch
@@ -72,13 +73,19 @@ func TestTouches(t *testing.T) {
 		{touch{Force: "1-2"}, []string{"close 1-2 true"}, false},
 		{touch{Ping: 4}, nil, false},
 		{touch{Front: true}, nil, false},
+		{touch{Zoom: -30}, []string{"ctrl true", "wheel 0 -30", "ctrl false"}, false},
+		{touch{Sound: []int{}}, nil, false},
+		{touch{Sound: []int{30}}, nil, false},
+		{touch{Sound: []int{130, 1}}, nil, false},
+		{touch{Sound: []int{}}, nil, false},
 	} {
 		err := r.do(test.touch, func(a reply) { answers = append(answers, a) })
 		if got := hands.take(); !reflect.DeepEqual(got, test.want) || (err != nil) != test.fails {
 			t.Errorf("%+v: %v %v", test.touch, got, err)
 		}
 	}
-	if len(answers) != 2 || answers[0].Ping != 4 || answers[1].Front.Name != "Game" {
+	if len(answers) != 4 || answers[0].Ping != 4 || answers[1].Front.Name != "Game" ||
+		!reflect.DeepEqual(answers[2].Sound, []int{50, 0}) || !reflect.DeepEqual(answers[3].Sound, []int{100, 1}) {
 		t.Error(answers)
 	}
 }

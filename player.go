@@ -21,6 +21,7 @@ type PlayerState struct {
 	Status playerStatus
 	Volume float32 // 0 to 1
 	Muted  bool
+	Title  string // What plays or is paused, like "Song – Artist"
 }
 
 type playerStatus uint64
@@ -63,4 +64,17 @@ func control(p Player, command, app string) (string, error) {
 		return "", errors.New("the player doesn't know that command")
 	}
 	return "skip", p.Skip(time.Duration(seconds)*time.Second, app)
+}
+
+const longestTitle = 250 // Home Assistant doesn't take more than 255
+
+func titleText(title, artist string) string {
+	text := strings.TrimSpace(title)
+	if artist = strings.TrimSpace(artist); artist != "" && text != "" {
+		text += " – " + artist
+	}
+	if letters := []rune(text); len(letters) > longestTitle {
+		text = string(letters[:longestTitle])
+	}
+	return text
 }

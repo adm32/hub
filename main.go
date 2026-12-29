@@ -63,7 +63,7 @@ func serve(page net.Listener, background bool) error {
 	hands, computer := newHands(), newComputer()
 	player := newPlayer(hands)
 	device := &Device{Name: name, MAC: settings.MAC, Version: version, Key: settings.Key, Modules: modules(hands),
-		Player: player, Services: voiceServices(computer, player, hands, openPage, func() { comeForward(hands) }, findVideo)}
+		Player: player, Untouched: untouched, Services: voiceServices(computer, player, hands, openPage, func() { comeForward(hands) }, findVideo)}
 	listener, err := net.Listen("tcp4", fmt.Sprintf(":%d", devicePort))
 	if err != nil {
 		return err
@@ -73,6 +73,7 @@ func serve(page net.Listener, background bool) error {
 	link := newLink(settings, name, version, device.Modules, computer)
 	go link.Run(context.Background())
 	remote := newRemote(link, hands, settings.Remote)
+	remote.Player = player
 	go remote.Run(context.Background())
 	var saving sync.Mutex
 	connect := func(server string, key []byte) error {

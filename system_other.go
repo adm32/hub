@@ -5,11 +5,18 @@ package main
 import (
 	"errors"
 	"log"
+	"time"
 )
 
 func shutDownPC() error {
 	return errors.New("only works on Windows")
 }
+
+func restartPC() error {
+	return errors.New("only works on Windows")
+}
+
+func untouched() time.Duration { return 0 }
 
 func openPage(url string) error {
 	log.Printf("Open %s", url)

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -41,6 +42,8 @@ type Window struct {
 type Remote struct {
 	link  *Link
 	hands Hands
+	// Player is for the volume
+	Player Player
 
 	mutex     sync.Mutex
 	allowed   bool
@@ -63,6 +66,8 @@ type touch struct {
 	Front   bool     `json:"f,omitempty"`
 	Close   string   `json:"c,omitempty"`
 	Force   string   `json:"q,omitempty"`
+	Zoom    int      `json:"z,omitempty"` // Like the wheel
+	Sound   []int    `json:"v,omitempty"` // Volume from 0 to 100 and 1 for muted. Empty only asks
 }
 
 type reply struct {
@@ -70,6 +75,7 @@ type reply struct {
 	Front  *Window `json:"f,omitempty"`
 	Closed string  `json:"c,omitempty"` // The id of a window that is gone
 	Error  string  `json:"e,omitempty"`
+	Sound  []int   `json:"v,omitempty"` // The same as in a touch
 }
 
 const (
@@ -276,6 +282,30 @@ func (r *Remote) do(t touch, answer func(reply)) error {
 			t.Text = string(letters[:longestText])
 		}
 		return r.hands.Type(t.Text)
+	case t.Zoom != 0:
+		if err := r.hands.Key("ctrl", true); err != nil {
+			return err
+		}
+		err := r.hands.Wheel(0, within(t.Zoom, farthestMove))
+		if up := r.hands.Key("ctrl", false); err == nil {
+			err = up
+		}
+		return err
+	case t.Sound != nil && r.Player != nil:
+		if len(t.Sound) > 1 {
+			if err := r.Player.SetMuted(t.Sound[1] == 1); err != nil {
+				return err
+			}
+		}
+		if len(t.Sound) > 0 {
+			return r.Player.SetVolume(float32(max(0, min(100, t.Sound[0]))) / 100)
+		}
+		sound := r.Player.State()
+		muted := 0
+		if sound.Muted {
+			muted = 1
+		}
+		answer(reply{Sound: []int{int(math.Round(float64(sound.Volume) * 100)), muted}})
 	case t.Release:
 		r.release()
 	case t.Ping != 0:

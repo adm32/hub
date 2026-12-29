@@ -28,6 +28,8 @@ type Device struct {
 
 	Player   Player
 	Services []Service
+	// Untouched is how long nobody used the mouse or keyboard
+	Untouched func() time.Duration
 }
 
 // Message types, from https://github.com/esphome/esphome/blob/dev/esphome/components/api/api.proto
@@ -43,8 +45,12 @@ const (
 	deviceInfoRequest   = 9
 	deviceInfoResponse  = 10
 	listRequest         = 11
+	listBinaryResponse  = 12
+	listTextResponse    = 18
 	listDoneResponse    = 19
 	subscribeStates     = 20
+	binaryStateResponse = 21
+	textStateResponse   = 27
 	listServiceResponse = 41
 	executeService      = 42
 	listButtonResponse  = 61
@@ -270,6 +276,14 @@ func (d *Device) list(c *client) error {
 		if err := c.writeMessage(listPlayerResponse, player); err != nil {
 			return err
 		}
+		title := fields{}.text(1, titleID).fixed(2, keyOf(titleID)).text(3, "Now Playing").text(5, "mdi:play-box-outline")
+		if err := c.writeMessage(listTextResponse, title); err != nil {
+			return err
+		}
+		use := fields{}.text(1, useID).fixed(2, keyOf(useID)).text(3, "In Use").text(5, "occupancy").text(8, "mdi:account-circle-outline")
+		if err := c.writeMessage(listBinaryResponse, use); err != nil {
+			return err
+		}
 	}
 	for _, service := range d.Services {
 		const text, tellsProblems = 3, 100
@@ -284,7 +298,13 @@ func (d *Device) list(c *client) error {
 	return c.writeMessage(listDoneResponse, nil)
 }
 
-const playerID = "player"
+const (
+	playerID = "player"
+	titleID  = "now_playing"
+	useID    = "in_use"
+
+	notInUse = 5 * time.Minute // Without a touch, and without anything playing
+)
 
 // playerFeatures are Home Assistant's numbers for what the player can do. Without them it refuses to
 // change the volume and shows no buttons.
@@ -293,8 +313,27 @@ const playerFeatures = 1 /* pause */ | 1<<2 /* volume */ | 1<<3 /* mute */ | 1<<
 // follow tells Home Assistant what plays, whenever that changes.
 func (d *Device) follow(c *client, changed, gone <-chan struct{}) {
 	var told PlayerState
+	usedBefore, first := false, true
 	for {
-		if state := d.Player.State(); state != told {
+		state := d.Player.State()
+		if state.Title != told.Title || first {
+			if c.writeMessage(textStateResponse, fields{}.fixed(1, keyOf(titleID)).text(2, state.Title)) != nil {
+				return
+			}
+		}
+		used := state.Status == playerPlaying || d.Untouched == nil || d.Untouched() < notInUse
+		if used != usedBefore || first {
+			answer := fields{}.fixed(1, keyOf(useID))
+			if used {
+				answer = answer.number(2, 1)
+			}
+			if c.writeMessage(binaryStateResponse, answer) != nil {
+				return
+			}
+			usedBefore = used
+		}
+		first = false
+		if state != told {
 			muted := uint64(0)
 			if state.Muted {
 				muted = 1

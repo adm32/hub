@@ -20,15 +20,18 @@ To connect it to the Umbrel, open Hub there from this PC, choose **Settings > Co
 
 The hub then starts with Windows. To open its page again, open **Hub** in the Start menu.
 
-**Shut Down** waits 10 seconds, so you can still cancel it. It doesn't force programs to close: if one
-has unsaved work, Windows asks you first and the PC stays on.
+**Shut Down** and **Restart** wait 10 seconds, so you can still cancel them. They don't force programs to
+close: if one has unsaved work, Windows asks you first and the PC stays on.
 
 ## In Home Assistant
 
 - **Player**: a media player for whatever plays on the PC, in any program or browser, and its volume.
   Pausing pauses everything, and playing goes on with the same.
-- **Buttons**: Shut Down, Cancel Shutdown, Show Desktop, Close Window (like its X, so it can still ask
-  to save), and Game Mode if Squircle Home is installed.
+- **Now Playing** and **In Use**: the title of what plays, and whether somebody used the mouse, the
+  keyboard or a player in the last five minutes.
+- **Buttons**: Shut Down, Restart, Cancel Shutdown, Show Desktop, Show Windows (brings back what Show
+  Desktop put away), Close Window (like its X, so it can still ask to save), and Game Mode if Squircle
+  Home is installed.
 - The action `esphome.<name>_open` opens a program, game or website by its `name`: anything in the
   Start menu, on the desktop or in Steam and Epic, or YouTube, Netflix, Google, Twitch, Prime Video,
   HBO Max and Disney+. With `search`, it searches there. A part of the name is enough if only one has it.
@@ -45,8 +48,8 @@ If something isn't possible, the action fails with a sentence that says why.
 ## Security
 
 - Home Assistant's connection is encrypted, and only works with the key. Windows Firewall only lets
-  devices in the home network connect. It can open what is in the PC's own Start menu a fixed list
-  of websites and videos of YouTube, never another address, file or command.
+  devices in the home network connect. It can open what is in the PC's own Start menu, a fixed list
+  of websites, and videos of YouTube, never another address, file or command.
 - The page only works on the PC itself, and other websites can't press its buttons.
 - The connection to the Umbrel is encrypted with its own key, always starts from the PC, and can only
   open the apps and games in the PC's own list and press the buttons above.
