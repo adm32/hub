@@ -39,6 +39,8 @@ close: if one has unsaved work, Windows asks you first and the PC stays on.
   unmute, volume_up, volume_down, or seconds to skip like +30 or -10) and an `app`, which can be empty.
   To play in a program that isn't open, it opens it first.
 
+- The action `esphome.<name>_close` closes the program in `name`, like the X of its windows does. For a website it closes
+  the page if that is in front.
 - The action `esphome.<name>_watch` plays the best video that YouTube has for the words in `search`. With
   `long` as its `kind`, it looks for hours of it, like a fireplace or a playlist. With `yes` as
   `fullscreen`, the video fills the screen. What played before is paused.

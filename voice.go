@@ -104,7 +104,51 @@ func voiceServices(pc PC, player Player, hands Hands, openAddress func(string) e
 			}
 			return done, nil
 		}},
+		{"close", []string{"name"}, func(args []string) (string, error) { return closeProgram(hands, args[0]) }},
 	}
+}
+
+var browsers = map[string]bool{"chrome": true, "msedge": true, "firefox": true, "brave": true, "opera": true, "vivaldi": true}
+
+// closeProgram closes all windows of a program, like their X does, so it can still ask to save. Of a
+// browser it only closes the page in front if that was meant.
+func closeProgram(hands Hands, name string) (string, error) {
+	wanted := plain(name)
+	if len(wanted) < 2 {
+		return "", errors.New("say what to close")
+	}
+	var found []Window
+	for _, window := range hands.Windows() {
+		if isProgramOf(window, wanted) {
+			found = append(found, window)
+		}
+	}
+	if len(found) == 0 {
+		front := hands.Front()
+		if browsers[front.program] && strings.Contains(plain(front.Name), wanted) {
+			if err := press(hands, []string{"ctrl", "w"}); err != nil {
+				return "", err
+			}
+			return "Closing the page", nil
+		}
+		return "", fmt.Errorf("%s isn't open", name) // Not what is open: the assistant doesn't have to know
+	}
+	for _, window := range found {
+		if err := hands.Close(window.ID, false); err != nil {
+			return "", err
+		}
+	}
+	return "Closing " + found[0].Name, nil
+}
+
+// isProgramOf compares with the file it runs from and with the title, where the program's name comes
+// first or last. The title of a browser is that of a page.
+func isProgramOf(window Window, wanted string) bool {
+	program, title := plain(window.program), plain(window.Name)
+	if program != "" && (strings.HasPrefix(program, wanted) || len(program) > 2 && strings.Contains(wanted, program)) {
+		return true
+	}
+	return !browsers[window.program] && (strings.HasPrefix(title, wanted) || strings.HasSuffix(title, wanted))
 }
 
 // websites can be opened by name. The second address searches for the words that come after it.

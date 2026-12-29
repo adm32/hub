@@ -27,6 +27,7 @@ func (pretendHands) Wheel(int, int) error     { return nil }
 func (pretendHands) Key(string, bool) error   { return nil }
 func (pretendHands) Type(string) error        { return nil }
 func (pretendHands) Front() Window            { return Window{} }
+func (pretendHands) Windows() []Window        { return nil }
 func (pretendHands) Close(string, bool) error { return nil }
 
 // pretendPlayer has a film that can be paused.

@@ -51,6 +51,62 @@ func TestOpenByVoice(t *testing.T) {
 	}
 }
 
+// openWindows are open, the first is in front.
+type openWindows struct {
+	pretendHands
+	open   []Window
+	closed string
+	keys   string
+}
+
+func (o *openWindows) Windows() []Window { return o.open }
+func (o *openWindows) Front() Window     { return o.open[0] }
+func (o *openWindows) Close(id string, force bool) error {
+	o.closed += id
+	return nil
+}
+func (o *openWindows) Key(name string, down bool) error {
+	if down {
+		o.keys += name
+	}
+	return nil
+}
+
+func TestCloseByVoice(t *testing.T) {
+	film := Window{ID: "1", Name: "Jellyfin Media Player", program: "jellyfinmediaplayer"}
+	page := Window{ID: "2", Name: "Lo-fi - YouTube - Google Chrome", program: "chrome"}
+	mail := Window{ID: "3", Name: "Inbox - Google Chrome", program: "chrome"}
+	song := Window{ID: "4", Name: "Azahriah - Rampapapam", program: "spotify"}
+	code := Window{ID: "5", Name: "main.go - hub - Visual Studio Code", program: "code"}
+	sums := Window{ID: "6", Name: "Calculator", program: "applicationframehost"}
+	for _, test := range []struct {
+		name         string
+		open         []Window
+		closed, keys string
+	}{
+		{"Jellyfin", []Window{page, film}, "1", ""},
+		{"jellyfin media player", []Window{film, song}, "1", ""},
+		{"Jellyfin", []Window{page, song}, "", ""},
+		{"Google Chrome", []Window{page, film, mail}, "23", ""},
+		{"YouTube", []Window{page, film}, "", "ctrlw"},
+		{"YouTube", []Window{film, page}, "", ""},
+		{"Spotify", []Window{film, song}, "4", ""},
+		{"Visual Studio Code", []Window{song, code}, "5", ""},
+		{"Calculator", []Window{song, sums}, "6", ""},
+		{"", []Window{song, sums}, "", ""},
+		{"a", []Window{song, sums}, "", ""},
+	} {
+		hands := &openWindows{open: test.open}
+		done, err := voiceServices(nil, &pretendPlayer{}, hands, nil, func() {}, nil)[3].Run([]string{test.name})
+		if hands.closed != test.closed || hands.keys != test.keys || (err == nil) != (test.closed+test.keys != "") {
+			t.Errorf("%q closed %q and pressed %q: %s, %v", test.name, hands.closed, hands.keys, done, err)
+		}
+	}
+	if _, err := closeProgram(pretendHands{}, "Spotify"); err == nil || err.Error() != "Spotify isn't open" {
+		t.Error(err)
+	}
+}
+
 func TestControl(t *testing.T) {
 	p := &pretendPlayer{}
 	p.State()

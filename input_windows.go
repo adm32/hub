@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -23,6 +24,9 @@ var (
 	monitorOf    = user32.NewProc("MonitorFromWindow")
 	monitorInfo  = user32.NewProc("GetMonitorInfoW")
 	windowRect   = user32.NewProc("GetWindowRect")
+	windowValue  = user32.NewProc("GetWindowLongPtrW")
+	windowOwner  = user32.NewProc("GetWindow")
+	windowState  = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
 	errProtected = errors.New("Windows is showing something that only the PC's own mouse can use")
 )
 
@@ -183,6 +187,15 @@ func (hands) Front() Window {
 	if top, _, _ := getAncestor.Call(uintptr(window), root); top != 0 {
 		window = windows.HWND(top)
 	}
+	if found := look(window); found.ID != "" {
+		found.full = fillsScreen(window)
+		return found
+	}
+	return Window{Name: "Desktop"}
+}
+
+// look returns an empty window for parts of Windows and the desktop.
+func look(window windows.HWND) Window {
 	var process uint32
 	windows.GetWindowThreadProcessId(window, &process)
 	path := processPath(process)
@@ -196,9 +209,43 @@ func (hands) Front() Window {
 	}
 	program := strings.ToLower(filepath.Base(path))
 	if process == 0 || notClosable[program] && windows.UTF16ToString(class) != "CabinetWClass" { // Folders can be closed
-		return Window{Name: "Desktop"}
+		return Window{}
 	}
-	return Window{fmt.Sprintf("%x-%x", uintptr(window), process), name, fillsScreen(window)}
+	return Window{ID: fmt.Sprintf("%x-%x", uintptr(window), process), Name: name, program: strings.TrimSuffix(program, ".exe")}
+}
+
+var (
+	looking  sync.Mutex
+	seen     []windows.HWND
+	seeOne   = syscall.NewCallback(func(window windows.HWND, _ uintptr) uintptr { seen = append(seen, window); return 1 })
+	allOfThe = user32.NewProc("EnumWindows")
+)
+
+// Windows returns the ones that are on the taskbar, the front first.
+func (hands) Windows() []Window {
+	looking.Lock()
+	seen = nil
+	allOfThe.Call(seeOne, 0)
+	all := seen
+	looking.Unlock()
+	var open []Window
+	for _, window := range all {
+		const owner, extended, tool, onTaskbar, cloaked = 4, ^uintptr(19), 0x80, 0x40000, 14
+		style, _, _ := windowValue.Call(uintptr(window), extended)
+		owned, _, _ := windowOwner.Call(uintptr(window), owner)
+		if !windows.IsWindowVisible(window) || style&tool != 0 || owned != 0 && style&onTaskbar == 0 {
+			continue
+		}
+		var hidden uint32 // Windows keeps some apps ready like this, and the ones of other desktops
+		windowState.Call(uintptr(window), cloaked, uintptr(unsafe.Pointer(&hidden)), 4)
+		if hidden != 0 {
+			continue
+		}
+		if found := look(window); found.ID != "" {
+			open = append(open, found)
+		}
+	}
+	return open
 }
 
 func fillsScreen(window windows.HWND) bool {

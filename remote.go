@@ -25,7 +25,8 @@ type Hands interface {
 	Key(name string, down bool) error
 	Type(text string) error
 	Front() Window
-	Close(id string, force bool) error // Only the window that Front returned with this id
+	Windows() []Window                 // Everything that is open and can be closed
+	Close(id string, force bool) error // Only a window that Front or Windows returned with this id
 }
 
 // Window is the one in front.
@@ -34,6 +35,8 @@ type Window struct {
 	Name string `json:"name"`
 	// It fills the whole screen
 	full bool
+	// The name of the file it runs from, like chrome
+	program string
 }
 
 // Remote lets a phone or tablet be the mouse and keyboard of this PC, through the hub on the home

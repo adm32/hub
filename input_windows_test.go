@@ -20,4 +20,9 @@ func TestInput(t *testing.T) {
 		}
 	}
 	t.Logf("%+v", h.Front())
+	for _, window := range h.Windows() {
+		if window.ID == "" || window.program == "" {
+			t.Errorf("%+v", window)
+		}
+	}
 }
